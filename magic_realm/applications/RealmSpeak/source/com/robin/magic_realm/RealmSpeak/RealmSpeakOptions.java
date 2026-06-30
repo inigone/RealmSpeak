@@ -146,7 +146,6 @@ public class RealmSpeakOptions {
 		CenteredMapView.setFollowEnabled(options.getBoolean(MAP_FOLLOW_CHARACTER));
 		CenteredMapView.setLegacyMoveLines(options.getBoolean(LEGACY_MOVE_LINES,true));
 		CombatFrame.setAutoPositioningAttackers(options.getBoolean(AUTO_POSITIONING_ATTACKERS));
-		CombatFrame.setControlsPlacement2(options.getBoolean(COMBAT_CONTROLS_PLACEMENT_2));
 		SoundCache.setSoundEnabled(options.getBoolean(ENABLE_SOUND,true));
 		if (options.getBoolean(RealmSpeakOptions.METAL_LNF)) {
 			ComponentTools.setMetalLookAndFeel();
@@ -185,7 +184,6 @@ public class RealmSpeakOptions {
 			options.set(SETUP_CARD_LAYOUT,true);
 			options.set(MAP_FOLLOW_CHARACTER,true);
 			options.set(MAP_CENTER_ON_CHARACTER,true);
-			options.set(COMBAT_CONTROLS_PLACEMENT_2,false);
 		}
 	}
 	public void save() {
