@@ -1,3 +1,4 @@
 call FindJavaHome.bat
 set path=%JAVA_HOME%;%path%
-@start javaw -mx4096m -cp mail.jar;activation.jar;RealmSpeakFull.jar com.robin.magic_realm.RealmSpeak.RealmSpeakFrame %1
+set J2D_D3D=false
+@start javaw -Xms1g -Xmx4g -cp mail.jar;activation.jar;RealmSpeakFull.jar com.robin.magic_realm.RealmSpeak.RealmSpeakFrame %1
