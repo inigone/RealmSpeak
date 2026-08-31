@@ -31,7 +31,7 @@ public class UpdateDialog extends JDialog {
 	 * If no source is configured, shows an informational message instead.
 	 */
 	public static void showUpdateDialog(Frame owner) {
-		ManifestUpdateSource source = resolveSource();
+		UpdateSource source = resolveSource();
 		if (source == null) {
 			JTextPane msg = new JTextPane();
 				msg.setContentType("text/html");
@@ -51,7 +51,7 @@ public class UpdateDialog extends JDialog {
 		dlg.setVisible(true);
 	}
 
-	private static ManifestUpdateSource resolveSource() {
+	private static UpdateSource resolveSource() {
 		Path configFile = AppUpdater.getInstallDir().resolve(UPDATE_SOURCE_FILE);
 		if (Files.exists(configFile)) {
 			try {
@@ -79,9 +79,17 @@ public class UpdateDialog extends JDialog {
 		return null;
 	}
 
+	/** Convenience: bypass config-file lookup and go directly to the inigone GitHub source. */
+	public static void showInigoneUpdateDialog(Frame owner) {
+		UpdateSource src = new GitHubUpdateSource(
+				"inigone", "RealmSpeak", "inigone", "RealmSpeak\\d.*\\.zip");
+		UpdateDialog dlg = new UpdateDialog(owner, src);
+		dlg.setVisible(true);
+	}
+
 	// ---- instance ----
 
-	private final ManifestUpdateSource source;
+	private final UpdateSource source;
 	private final JLabel statusLabel = new JLabel("Checking for updates...", SwingConstants.CENTER);
 	private final JTextArea releaseNotes = new JTextArea(8, 50);
 	private final JScrollPane notesScroll = new JScrollPane(releaseNotes);
@@ -95,7 +103,7 @@ public class UpdateDialog extends JDialog {
 	private UpdateInfo pendingUpdate;
 	private String releasePageUrl;
 
-	public UpdateDialog(Frame owner, ManifestUpdateSource source) {
+	public UpdateDialog(Frame owner, UpdateSource source) {
 		super(owner, "Check for Updates (" + source.getSourceName() + ")", true);
 		this.source = source;
 		buildUI();

@@ -24,7 +24,7 @@ import java.util.Optional;
  *
  * Required keys: version, url. Optional: notes, page_url.
  */
-public class ManifestUpdateSource {
+public class ManifestUpdateSource implements UpdateSource {
 
 	private final String manifestUrl;
 

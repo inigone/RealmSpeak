@@ -14,6 +14,8 @@ import com.robin.magic_realm.components.utility.Constants;
 
 public class AppUpdater {
 
+	private static final String VERSION_FILE = "version.txt";
+
 	/** Returns the directory containing RealmSpeakFull.jar (the install dir). */
 	public static Path getInstallDir() {
 		try {
@@ -23,8 +25,20 @@ public class AppUpdater {
 		}
 	}
 
-	/** Returns the version compiled into the jar (e.g. "1268"). */
+	/**
+	 * Returns the full version tag currently installed.
+	 * Reads version.txt written by the release build; falls back to Constants.REALM_SPEAK_VERSION
+	 * dots-stripped (e.g. "1264") if the file is missing.
+	 */
 	public static String readCurrentTag() {
+		Path versionFile = getInstallDir().resolve(VERSION_FILE);
+		if (Files.exists(versionFile)) {
+			try {
+				String tag = new String(Files.readAllBytes(versionFile), StandardCharsets.UTF_8).trim();
+				if (!tag.isEmpty()) return tag;
+			} catch (IOException ignored) {
+			}
+		}
 		return Constants.REALM_SPEAK_VERSION.replace(".", "");
 	}
 
@@ -72,6 +86,7 @@ public class AppUpdater {
 
 	/**
 	 * Extracts all entries from zipFile directly into destDir, overwriting existing files.
+	 * Strips a common top-level directory prefix if all entries share one (e.g. "RealmSpeak1267/").
 	 * Entries with path components outside destDir (zip-slip) are skipped.
 	 */
 	public static void extractZip(Path zipFile, Path destDir) throws IOException {
@@ -130,6 +145,9 @@ public class AppUpdater {
 	 * Windows: extract to a temp staging dir first, then let the restart script do the
 	 * swap after the JVM exits (Windows locks JARs while the process is running).
 	 *
+	 * Writes version.txt with installedTag so readCurrentTag() returns the correct value
+	 * after restart, preventing the update dialog from re-offering the same release.
+	 *
 	 * Deletes zipFile on success. Calls System.exit(0).
 	 */
 	public static void installAndRestart(Path zipFile, Path installDir, String installedTag) throws IOException {
@@ -137,10 +155,12 @@ public class AppUpdater {
 		if (isWindows) {
 			Path staging = Files.createTempDirectory("rs_update_staging_");
 			extractZip(zipFile, staging);
+			Files.write(staging.resolve(VERSION_FILE), installedTag.getBytes(StandardCharsets.UTF_8));
 			Files.deleteIfExists(zipFile);
 			launchWindowsScript(installDir, staging);
 		} else {
 			extractZip(zipFile, installDir);
+			Files.write(installDir.resolve(VERSION_FILE), installedTag.getBytes(StandardCharsets.UTF_8));
 			Files.deleteIfExists(zipFile);
 			launchUnixScript(installDir);
 		}
@@ -153,7 +173,7 @@ public class AppUpdater {
 		String content = "#!/bin/bash\n"
 				+ "sleep 3\n"
 				+ "cd \"" + installDir.toAbsolutePath() + "\"\n"
-				+ "java -Xms1g -Xmx4g -XX:+UseG1GC -XX:MaxGCPauseMillis=100 "
+				+ "java -Xms768m -Xmx768m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 "
 				+ "-cp \"" + cp + "\" com.robin.magic_realm.RealmSpeak.RealmSpeakFrame &\n";
 		Files.write(script, content.getBytes(StandardCharsets.UTF_8));
 		script.toFile().setExecutable(true);
@@ -170,7 +190,7 @@ public class AppUpdater {
 				+ "robocopy \"" + stage + "\" \"" + install + "\" /E /IS /IT /IM > nul\r\n"
 				+ "rd /s /q \"" + stage + "\"\r\n"
 				+ "cd /d \"" + install + "\"\r\n"
-				+ "start javaw -Xms1g -Xmx4g -XX:+UseG1GC -XX:MaxGCPauseMillis=100 "
+				+ "start javaw -Xms768m -Xmx768m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 "
 				+ "-cp \"" + cp + "\" com.robin.magic_realm.RealmSpeak.RealmSpeakFrame\r\n";
 		Files.write(script, content.getBytes(StandardCharsets.UTF_8));
 		new ProcessBuilder("cmd.exe", "/c", script.toAbsolutePath().toString()).inheritIO().start();
