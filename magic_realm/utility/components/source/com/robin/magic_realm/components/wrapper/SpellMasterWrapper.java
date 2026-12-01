@@ -10,10 +10,12 @@ import javax.swing.JFrame;
 import com.robin.game.objects.*;
 import com.robin.general.util.HashLists;
 import com.robin.general.util.RandomNumber;
+import com.robin.magic_realm.components.RealmComponent;
 import com.robin.magic_realm.components.attribute.ColorMagic;
 import com.robin.magic_realm.components.attribute.TileLocation;
 import com.robin.magic_realm.components.events.RealmEvents;
 import com.robin.magic_realm.components.utility.Constants;
+import com.robin.magic_realm.components.utility.DebugUtility;
 import com.robin.magic_realm.components.utility.RealmCalendar;
 
 /**
@@ -217,12 +219,20 @@ public class SpellMasterWrapper extends GameObjectWrapper {
 		ArrayList<SpellWrapper> affectingSpells = new ArrayList<>();
 		for (SpellWrapper spell:getSpells(PERMANENT_SPELLS)) {
 			if (spell.isInert()) { // no point energizing non-inert spells!
+				if (spell.hasAffectedTargets() && DebugUtility.isDiagnostics()) {
+					System.out.println("[IPD] energizePermanentSpells: "+spell.getGameObject().getName()+" is INERT+AFFECTED (inconsistent) - affectTargets guard bypassed");
+				}
 				TileLocation loc = spell.getCurrentLocation();
 				if (loc==null) {
 					// This means the spell was lost somehow
 					spell.expireSpell();
 				}
 				else {
+					if (DebugUtility.isDiagnostics()) {
+						RealmComponent target = spell.getFirstTarget();
+						String targetName = target != null ? target.getGameObject().getName() : "null";
+						System.out.println("[IPD] energizePermanentSpells: checking "+spell.getGameObject().getName()+" for "+targetName+" at "+loc+" canEnergize="+spellCanEnergize(game,loc,spell,true));
+					}
 					if (spellCanEnergize(game,loc,spell,true)) {
 						if (spell.canConflict()) {
 							// Before we can add this, need to make sure that the affected target isn't already afflicted with a STRONGER spell
@@ -376,6 +386,11 @@ public class SpellMasterWrapper extends GameObjectWrapper {
 			}
 		});
 		for (SpellWrapper spell : denergizeSpells) {
+			if (DebugUtility.isDiagnostics()) {
+				RealmComponent target = spell.getFirstTarget();
+				String targetName = target != null ? target.getGameObject().getName() : "null";
+				System.out.println("[IPD] deenergizePermanentSpells: deenergizing "+spell.getGameObject().getName()+" for "+targetName+" inert="+spell.isInert()+" affected="+spell.hasAffectedTargets());
+			}
 			if (spell.getGameObject().hasThisAttribute(Constants.BREAK_IF_INERT)) {
 				spell.expireSpell();
 			} else {
