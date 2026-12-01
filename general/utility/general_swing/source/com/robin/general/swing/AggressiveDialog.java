@@ -49,6 +49,7 @@ public class AggressiveDialog extends JDialog {
 	}
 	public void setVisible(boolean val) {
 		super.setVisible(val);
+		if (parent == null) return; // no parent to track (dialog still shows, just without keep-on-top behavior)
 		if (val) {
 			// While this dialog is visible, the window listener should be in place
 			parent.removeWindowListener(windowAdapter); // just in case
