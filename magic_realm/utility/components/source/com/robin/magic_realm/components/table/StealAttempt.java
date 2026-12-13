@@ -6,6 +6,7 @@ import com.robin.game.objects.GameObject;
 import com.robin.general.swing.DieRoller;
 import com.robin.magic_realm.components.*;
 import com.robin.magic_realm.components.attribute.RelationshipType;
+import com.robin.magic_realm.components.utility.Constants;
 import com.robin.magic_realm.components.quest.CharacterActionType;
 import com.robin.magic_realm.components.quest.SearchResultType;
 import com.robin.magic_realm.components.quest.requirement.QuestRequirementParams;
@@ -34,6 +35,19 @@ public class StealAttempt extends RealmTable {
 	public String getTableKey() {
 		return KEY;
 	}
+	/**
+	 * Returns +1 if stealing from an Enemy native (no guild DRM offsets apply vs enemies),
+	 * or 0 otherwise. Disguise training suppresses this penalty by masking Enemy as Unfriendly.
+	 */
+	public int getEnemyModifier(CharacterWrapper character) {
+		if (victim == null) return 0;
+		int rel = character.getRelationship(victim.getGameObject());
+		if (rel == RelationshipType.ENEMY && character.getGameObject().hasThisAttribute(Constants.THIEVES_GUILD_DISGUISE)) {
+			rel = RelationshipType.UNFRIENDLY;
+		}
+		return rel == RelationshipType.ENEMY ? 1 : 0;
+	}
+
 	public String apply(CharacterWrapper character,DieRoller roller) {
 		return super.apply(character,roller);
 	}

@@ -14,36 +14,29 @@ import com.robin.magic_realm.components.wrapper.CharacterWrapper;
 
 public abstract class GuildStore extends Store {
 	
-	protected static String FREE_ADVANCEMENT = "Advance to next level by giving item to guild: ";
-	
 	protected CharacterWrapper character;
-	protected ArrayList<GameObject> advancementObjects; 
 	
 	protected abstract void setupGuildSpecific();
 	protected abstract String doGuildService(JFrame frame,int level);
 	public void applyGuildBenefit(JFrame frame, CharacterWrapper character, int level) {
 		switch (level) {
-			case 1: applyGuildBenefit1(frame,character);
-				break;
-			case 2: applyGuildBenefit2(frame,character);
-				break;
-			case 3: applyGuildBenefit3(frame,character);
-				break;
+			case 1: applyGuildBenefit1(frame,character); break;
+			case 2: applyGuildBenefit2(frame,character); break;
+			case 3: applyGuildBenefit3(frame,character); break;
+			case 4: applyGuildBenefit4(frame,character); break;
 		}
 	}
 	public void unapplyAllGuildBenefits(JFrame frame, CharacterWrapper character) {
-		for (int i = 1; i <= 3; i++) {
+		for (int i = 1; i <= 4; i++) {
 			unapplyGuildBenefit(frame,character,i);
 		}
 	}
 	public void unapplyGuildBenefit(JFrame frame, CharacterWrapper character, int level) {
 		switch (level) {
-			case 1: unapplyGuildBenefit1(frame,character);
-				break;
-			case 2: unapplyGuildBenefit2(frame,character);
-				break;
-			case 3: unapplyGuildBenefit3(frame,character);
-				break;
+			case 1: unapplyGuildBenefit1(frame,character); break;
+			case 2: unapplyGuildBenefit2(frame,character); break;
+			case 3: unapplyGuildBenefit3(frame,character); break;
+			case 4: unapplyGuildBenefit4(frame,character); break;
 		}
 	}
 	public abstract void applyGuildBenefit1(JFrame frame, CharacterWrapper character);
@@ -52,6 +45,16 @@ public abstract class GuildStore extends Store {
 	public abstract void unapplyGuildBenefit2(JFrame frame, CharacterWrapper character);
 	public abstract void applyGuildBenefit3(JFrame frame, CharacterWrapper character);
 	public abstract void unapplyGuildBenefit3(JFrame frame, CharacterWrapper character);
+	public abstract void applyGuildBenefit4(JFrame frame, CharacterWrapper character);
+	public abstract void unapplyGuildBenefit4(JFrame frame, CharacterWrapper character);
+	public abstract void applyGuildTrainingBonus(JFrame frame, CharacterWrapper character);
+	public abstract void unapplyGuildTrainingBonus(JFrame frame, CharacterWrapper character);
+	/** Called at day-end when a guild member ends their turn in this guild's clearing. Returns a log message or null. */
+	public String doGuildDayEndService(JFrame frame, CharacterWrapper character) { return null; }
+	/** Returns available training options as {trainingKey, displayLabel} pairs for the given character. */
+	public abstract ArrayList<String[]> getAvailableTrainings(CharacterWrapper character);
+	/** Applies a completed non-pledge service training. Returns a log message or null. */
+	public String applyServiceTraining(JFrame frame, CharacterWrapper character, String trainingKey) { return null; }
 
 	public GuildStore(GuildChitComponent guild,CharacterWrapper character) {
 		super(guild);
@@ -60,33 +63,7 @@ public abstract class GuildStore extends Store {
 	}
 
 	private void setupStore() {
-		advancementObjects = new ArrayList<GameObject>();
-		for (GameObject go:character.getInventory()) {
-			if (go.hasThisAttribute(Constants.ADVANCEMENT)) {
-				advancementObjects.add(go);
-			}
-		}
 		setupGuildSpecific();
-	}
-	
-	protected boolean isFreeAdvancement(String selected) {
-		if (selected.startsWith(FREE_ADVANCEMENT)) {
-			String item = selected.substring(FREE_ADVANCEMENT.length());
-			for (GameObject go:advancementObjects) {
-				if (item.equals(go.getName())) {
-					go.getHeldBy().remove(go); // Make object disappear
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	protected void updateButtonChooser(ButtonOptionDialog chooser,int level) {
-		if (level>=3) return;
-		for (GameObject go:advancementObjects) {
-			chooser.addSelectionObject(FREE_ADVANCEMENT+go.getName());
-		}
 	}
 	
 	public String doService(JFrame frame) {
@@ -105,7 +82,18 @@ public abstract class GuildStore extends Store {
 		return go;
 	}
 	
-	protected void chooseFriendlinessGain(JFrame frame) {
+	/** True if the character's "this" diemod list already contains an entry matching the given prefix (case-insensitive). */
+	protected static boolean hasDiemod(CharacterWrapper character, String prefix) {
+		java.util.ArrayList<String> list = character.getGameObject().getThisAttributeList(Constants.DIEMOD);
+		if (list == null) return false;
+		String lp = prefix.toLowerCase();
+		for (String dm : list) {
+			if (dm.toLowerCase().startsWith(lp)) return true;
+		}
+		return false;
+	}
+
+	public void chooseFriendlinessGain(JFrame frame) {
 		ArrayList<String> list = trader.getGameObject().getThisAttributeList("allies");
 		
 		GamePool pool = new GamePool(trader.getGameObject().getGameData().getGameObjects());
@@ -123,6 +111,7 @@ public abstract class GuildStore extends Store {
 			GameObject leader = chooser.getFirstSelectedComponent().getGameObject();
 			character.changeRelationship(leader,1);
 			RealmLogging.logMessage(character.getGameObject().getName(),"+1 friendliness with the "+leader.getThisAttribute("native"));
+			System.out.println("[GUILD_TEST:GEN-FRIEND-01] "+character.getGameObject().getName()+" gained friendliness with "+leader.getThisAttribute("native")+" via guild level-up");
 		}
 	}
 }

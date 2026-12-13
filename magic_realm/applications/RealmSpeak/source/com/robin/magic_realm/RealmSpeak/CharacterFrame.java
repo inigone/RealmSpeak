@@ -4,6 +4,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.awt.image.BufferedImage;
 import java.beans.PropertyVetoException;
+import java.io.*;
 import java.util.*;
 
 import javax.swing.*;
@@ -198,7 +199,23 @@ public class CharacterFrame extends RealmSpeakInternalFrame implements ICharacte
 			
 			Badge guildBadge = Badge.getGuildBadge(character);
 			if (guildBadge!=null) {
+				guildBadge.addMouseListener(new MouseAdapter() {
+					public void mouseClicked(MouseEvent ev) { showGuildRules(); }
+				});
 				currentBadgesBox.add(guildBadge);
+			}
+			Badge pledgeBadge = Badge.getGuildPledgeBadge(character);
+			if (pledgeBadge!=null) {
+				pledgeBadge.addMouseListener(new MouseAdapter() {
+					public void mouseClicked(MouseEvent ev) { showGuildRules(); }
+				});
+				currentBadgesBox.add(Box.createHorizontalStrut(2));
+				currentBadgesBox.add(pledgeBadge);
+			}
+			Badge trainingBadge = Badge.getGuildTrainingBadge(character);
+			if (trainingBadge!=null) {
+				currentBadgesBox.add(Box.createHorizontalStrut(2));
+				currentBadgesBox.add(trainingBadge);
 			}
 			
 			ArrayList<String> all = character.getLevelAdvantages();
@@ -227,6 +244,32 @@ public class CharacterFrame extends RealmSpeakInternalFrame implements ICharacte
 	private void setFamiliarBadgeActive(boolean active) {
 		familiarBadge.setActive(active);
 		character.setActiveFamiliar(active);
+	}
+	private void showGuildRules() {
+		StringBuffer sb = new StringBuffer();
+		try {
+			InputStream stream = com.robin.general.io.ResourceFinder.getInputStream("rules/Guilds.rtf");
+			if (stream == null) throw new IOException("rules/Guilds.rtf not found");
+			BufferedReader reader = new BufferedReader(new InputStreamReader(stream));
+			String line;
+			while ((line = reader.readLine()) != null) {
+				sb.append(line);
+			}
+		}
+		catch (IOException ex) {
+			sb.append("Guild rules not found.");
+		}
+		JEditorPane detail = new JEditorPane("text/rtf", sb.toString());
+		detail.setEditable(false);
+		detail.setText(sb.toString());
+		detail.setCaretPosition(0);
+		JScrollPane sp = new JScrollPane(detail);
+		JDialog dialog = new JDialog(gameHandler.getMainFrame(), "Guild Rules", true);
+		dialog.setContentPane(sp);
+		dialog.setSize(800, 600);
+		dialog.setResizable(true);
+		dialog.setLocationRelativeTo(gameHandler.getMainFrame());
+		dialog.setVisible(true);
 	}
 	private void updateAvailableColorMagic() {
 		Collection<ColorMagic> colors = character.getChitColorSources();
@@ -1717,6 +1760,21 @@ public class CharacterFrame extends RealmSpeakInternalFrame implements ICharacte
 		// Update other things
 		if (character.hasHealing()) {
 			character.doHealWoundsToFatigue();
+		}
+		// If the server set the guild-join notification flag, show the join dialog on this character's
+		// own client, clear the flag, and submit so the cleared flag propagates to the server.
+		if (character.getGameObject().hasThisAttribute(Constants.GUILD_JOIN_NOTIFICATION)
+				&& gameHandler.getClient().getClientName().equals(character.getPlayerName())) {
+			character.getGameObject().removeThisAttribute(Constants.GUILD_JOIN_NOTIFICATION);
+			String guildKey = character.getCurrentGuild(false); // false = already cleared join requirement
+			String guildName = (guildKey != null)
+					? (Character.toUpperCase(guildKey.charAt(0)) + guildKey.substring(1) + " Guild")
+					: "Guild";
+			gameHandler.submitChanges();
+			JOptionPane.showMessageDialog(this,
+					"You have fulfilled the join requirement for the " + guildName + ". You are now a member of the " + guildName + ".",
+					"Joining " + guildName,
+					JOptionPane.INFORMATION_MESSAGE);
 		}
 		updateBadges();
 		updateAvailableColorMagic();
