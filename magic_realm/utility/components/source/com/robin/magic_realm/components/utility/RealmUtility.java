@@ -22,6 +22,7 @@ import com.robin.magic_realm.components.quest.Quest;
 import com.robin.magic_realm.components.quest.QuestBookEvents;
 import com.robin.magic_realm.components.quest.QuestDeck;
 import com.robin.magic_realm.components.store.FightersGuild;
+import com.robin.magic_realm.components.store.GuildOperationsManager;
 import com.robin.magic_realm.components.store.GuildStore;
 import com.robin.magic_realm.components.swing.*;
 import com.robin.magic_realm.components.wrapper.*;
@@ -182,7 +183,7 @@ public class RealmUtility {
 	public static int getRelationshipBetween(CharacterWrapper character,RealmComponent trader) {
 		int relationship;
 		if (trader.isGuild()) {
-			relationship = character.isGuildMember(trader) ? character.getCurrentGuildLevel()-1 : -1; // UNFRIENDLY if not a guild member.
+			relationship = GuildOperationsManager.getGuildRelationship(character, trader);
 		}
 		else if (trader.isTraveler()) {
 			relationship = 0;
@@ -581,6 +582,7 @@ public class RealmUtility {
 			if (character.hasGuildJoinRequirement() && currentGuild!=null && currentGuild instanceof FightersGuild) {
 				if (((FightersGuild)currentGuild).validateRequirementAndJoin(character,rc,killerIsASpell)) {
 					RealmLogging.logMessage(killerRc.getName(),FightersGuild.JOIN_GUILD_LOG_MESSAGE);
+					// Dialog shown by CharacterFrame.updateCharacter() via GUILD_JOIN_NOTIFICATION flag on the character's own client
 				}
 			}
 		}
@@ -608,16 +610,15 @@ public class RealmUtility {
 		}
 	}
 	public static void passOnFinalGuildBenefit(CharacterWrapper character) {
-		HostPrefWrapper hostPrefs = HostPrefWrapper.findHostPrefs(character.getGameData());
-		if (hostPrefs.hasPref(Constants.GUILDS_FINAL_BENEFIT)) {
-			if (character.getCurrentGuild()!=null && (character.getGameObject().hasThisAttribute(Constants.GUILD_BENEFIT+"_3") || character.getGameObject().hasThisAttribute(Constants.GUILD_BENEFIT_SUCESSOR))) {
+		if (character.getCurrentGuild(false)!=null && (character.getGameObject().hasThisAttribute(Constants.GUILD_BENEFIT+"_4") || character.getGameObject().hasThisAttribute(Constants.GUILD_BENEFIT_SUCESSOR))) {
 				character.getGameObject().removeThisAttribute(Constants.GUILD_BENEFIT_SUCESSOR);
-				String guild = character.getCurrentGuild();
+				String guild = character.getCurrentGuild(false);
 				HashLists<CharacterWrapper,Integer> possibleSuccessors = new HashLists<>();
 				int maxLevel = 0;
 				for (GameObject livingChar : getLivingCharacters(character.getGameObject().getGameData())) {
 					CharacterWrapper livingCharacter = new CharacterWrapper(livingChar);
-					if (livingCharacter.getGameObject().getId()!=character.getGameObject().getId() && livingCharacter.getCurrentGuild().matches(guild) && livingCharacter.getCurrentGuildLevel()>=3) {
+					String lcGuild = livingCharacter.getCurrentGuild(false);
+					if (livingCharacter.getGameObject().getId()!=character.getGameObject().getId() && guild.equals(lcGuild) && livingCharacter.getCurrentGuildLevel()>=3) {
 						if (livingCharacter.getCurrentGuildLevel()>maxLevel) {
 							maxLevel = livingCharacter.getCurrentGuildLevel();
 						}
@@ -635,7 +636,6 @@ public class RealmUtility {
 						charactersWithMaxLevel.get(0).getGameObject().setThisAttribute(Constants.GUILD_BENEFIT_SUCESSOR,guild);
 					}
 				}
-			}
 		}
 	}
 	public static Collection<GameObject> findInventory(RealmComponent victim) {

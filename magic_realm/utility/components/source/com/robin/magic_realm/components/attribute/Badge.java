@@ -8,6 +8,7 @@ import java.util.Hashtable;
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 
+import com.robin.general.swing.IconFactory;
 import com.robin.general.swing.ImageCache;
 import com.robin.magic_realm.components.utility.Constants;
 import com.robin.magic_realm.components.wrapper.CharacterWrapper;
@@ -89,12 +90,125 @@ public class Badge extends JLabel {
 		}
 		return badge;
 	}
+
 	public static Badge getGuildBadge(CharacterWrapper character) {
 		String guildBadgeName = character.getCurrentGuildBadgeName();
-		if (guildBadgeName!=null) {
-			return new Badge(ImageCache.getIcon("badges/"+guildBadgeName),character.getCurrentGuildLevelName());
+		if (guildBadgeName == null) return null;
+
+		String guild = character.getCurrentGuild();
+		int level = character.getCurrentGuildLevel();
+		String levelName = character.getCurrentGuildLevelName();
+		ImageIcon baseIcon = ImageCache.getIcon("badges/" + guildBadgeName);
+
+		StringBuilder tip = new StringBuilder("<html><b>").append(levelName).append("</b>");
+
+		if ("fighters".equals(guild)) {
+			tip.append("<br>* Extra ALERT phase each day.");
+			if (level >= 2) {
+				tip.append("<br>* Extra REST phase each day.");
+			}
+			if (level >= 3) {
+				tip.append("<br>* Attack sharpness stars ignore armor.");
+			}
+			if (level >= 4) {
+				tip.append("<br>* One FIGHT chit effort reduced.");
+			}
+			tip.append("<br><br>* Guild services access according to level.");
+			tip.append("<br><br>Click badge for more information.");
 		}
+		else if ("magic".equals(guild)) {
+			tip.append("<br>* −1 Reading Runes DRM.");
+			if (level >= 2) {
+				tip.append("<br>* Extra ENCHANT phase each day.");
+			}
+			if (level >= 3) {
+				tip.append("<br>* Unspent Alerted magic chits do not fatigue.");
+			}
+			if (level >= 4) {
+				tip.append("<br>* One MAGIC chit type permanently changed.");
+			}
+			tip.append("<br><br>* Guild services access according to level.");
+			tip.append("<br><br>Click badge for more information.");
+		}
+		else if ("thieves".equals(guild)) {
+			// L1+ permanent benefit (all member levels)
+			tip.append("<br>* −1 Stealing DRM.");
+			if (level >= 2) {
+				tip.append("<br>* Extra HIDE phase each day.");
+			}
+			// L3+ benefit
+			if (level >= 3) {
+				tip.append("<br>* May target other characters with CvC STEAL combat sequence actions.");
+			}
+			if (level >= 4) {
+				tip.append("<br>* One MOVE chit effort reduced.");
+			}
+			// Unlock learned service
+			if (character.getGameObject().hasThisAttribute(Constants.GUILD_UNLOCK_LEARNED)) {
+				tip.append("<br>* Can unlock any locked Treasure or Treasure Site");
+			}
+			tip.append("<br><br>* Guild services access according to level.");
+			tip.append("<br><br>Click badge for more information.");
+			// Active Disguise service
+			String disguiseExpiry = character.getGameObject().getThisAttribute(Constants.THIEVES_GUILD_DISGUISE);
+			if (disguiseExpiry != null && !disguiseExpiry.isEmpty()) {
+				tip.append("<br><i>+ Disguise active: Enemies treated as Unfriendly for Steal (expires day ").append(disguiseExpiry).append(")</i>");
+			}
+		}
+		tip.append("</html>");
+
+		// Overlay "+" on the badge icon when a temporary service benefit is active
+		boolean tempBenefitActive = "thieves".equals(guild)
+				&& character.getGameObject().hasThisAttribute(Constants.THIEVES_GUILD_DISGUISE);
+		if (tempBenefitActive) {
+			ImageIcon plusIcon = IconFactory.findIcon("icons/plus.gif");
+			int w = baseIcon.getIconWidth();
+			int h = baseIcon.getIconHeight();
+			BufferedImage bi = new BufferedImage(w, h, BufferedImage.TYPE_4BYTE_ABGR);
+			Graphics2D g = bi.createGraphics();
+			g.drawImage(baseIcon.getImage(), 0, 0, null);
+			if (plusIcon != null) {
+				g.drawImage(plusIcon.getImage(), w - plusIcon.getIconWidth(), 0, null);
+			}
+			g.dispose();
+			return new Badge(new ImageIcon(bi), tip.toString());
+		}
+		return new Badge(baseIcon, tip.toString());
+	}
+	public static Badge getGuildPledgeBadge(CharacterWrapper character) {
+		String guild = character.getCurrentGuild(false);
+		if (guild == null || !character.hasGuildJoinRequirement()) return null;
+		boolean trainingActive =
+			character.getGameObject().hasThisAttribute(Constants.FIGHTERS_GUILD_TRAINING) ||
+			character.getGameObject().hasThisAttribute(Constants.MAGIC_GUILD_TRAINING) ||
+			character.getGameObject().hasThisAttribute(Constants.THIEVES_GUILD_TRAINING);
+		String expires = character.getGameObject().getThisAttribute(Constants.GUILD_TRAINING_EXPIRES);
+		String expiry = (trainingActive && expires != null && !expires.isEmpty()) ? " (training active, expires day "+expires+")" : (trainingActive ? " (training active)" : "");
+		String tip = capitalize(guild)+" Guild Pledge — join requirement pending"+expiry;
+		ImageIcon baseIcon = ImageCache.getIcon("badges/"+guild+"_pledge");
+		if (!trainingActive) return new Badge(baseIcon, tip);
+		// Overlay the green "+" in the upper-right corner of the pledge badge
+		ImageIcon plusIcon = IconFactory.findIcon("icons/plus.gif");
+		int w = baseIcon.getIconWidth();
+		int h = baseIcon.getIconHeight();
+		BufferedImage bi = new BufferedImage(w, h, BufferedImage.TYPE_4BYTE_ABGR);
+		Graphics2D g = bi.createGraphics();
+		g.drawImage(baseIcon.getImage(), 0, 0, null);
+		if (plusIcon != null) {
+			int pw = plusIcon.getIconWidth();
+			int ph = plusIcon.getIconHeight();
+			g.drawImage(plusIcon.getImage(), w - pw, 0, null);
+		}
+		g.dispose();
+		return new Badge(new ImageIcon(bi), tip);
+	}
+	public static Badge getGuildTrainingBadge(CharacterWrapper character) {
+		// Training state is now shown as a "+" overlay on the pledge badge; return null to avoid duplication.
 		return null;
+	}
+	private static String capitalize(String s) {
+		if (s == null || s.isEmpty()) return s;
+		return Character.toUpperCase(s.charAt(0)) + s.substring(1);
 	}
 	public static void clearBadgeCache() {
 		cached.clear();

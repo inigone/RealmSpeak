@@ -194,6 +194,8 @@ public class OffroadTravel extends Search {
 		chooseSearch.setVisible(true);
 		String choice = (String)chooseSearch.getSelectedObject();
 		if (choice.equals(pathsString)) {
+			// TODO: Mark Paths currently just stays in the same clearing — do something more interesting here.
+			// TODO: Queue a message to self in future.
 			sameClearing(character);
 			return "Choice - "+pathsString;
 		}

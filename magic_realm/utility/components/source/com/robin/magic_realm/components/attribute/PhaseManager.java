@@ -59,6 +59,9 @@ public class PhaseManager {
 		this.sheltered = sheltered;
 		this.ponyObject = ponyObject;
 	}
+	public CharacterWrapper getCharacter() {
+		return character;
+	}
 	public boolean hasActionsLeft() {
 		return getTotal() + freeActions.size() - character.getLostPhases() > 0;
 	}
@@ -219,6 +222,11 @@ public class PhaseManager {
 			markInCave();
 		}
 		else if (tl.clearing.holdsDwelling()) {
+			markInDwelling();
+		}
+		else if (tl.clearing.holdsGuild() && character != null
+				&& character.isGuildMember(tl.clearing.getGuild())) {
+			// Guild members at their own guild are treated as in a dwelling
 			markInDwelling();
 		}
 		else {
@@ -495,42 +503,21 @@ public class PhaseManager {
 			}
 		}
 		else {
-			ArrayList list = freeActions.getList(trimmedPhase(phase));
-			ArrayList listOffroadMove = null;
-			if ("O".equals(phase)) {
-				listOffroadMove = freeActions.getListAsNew("M");
-			}
-			ArrayList nonMoveActions = null;
-			if (!movePhase && !"O".equals(phase)) {
-				nonMoveActions = freeActions.getListAsNew(trimmedPhase("!M"));
-				if (nonMoveActions!=null) {
-					if (list!=null) {
-						list.addAll(nonMoveActions);
-					}
-					else {
-						list = nonMoveActions;
-					}
-				}
-			}
-			if (list!=null) {
-				list.removeAll(Collections.singleton(new Requirement(go))); //removes all instances of this requirement
-			}
-			if (listOffroadMove!=null) {
-				listOffroadMove.removeAll(Collections.singleton(new Requirement(go)));
+			// Consume one slot from whichever key provided this action for 'go'.
+			// Priority: specific action key (e.g. "R") > "M" (for offroad "O") > generic "!M".
+			// Use direct containsKey/contains rather than merging lists into the live reference
+			// (which would corrupt freeActions and prevent the slot from ever being consumed).
+			Requirement req = new Requirement(go);
+			if (freeActions.containsKey(trimmedPhase(phase)) && freeActions.getList(trimmedPhase(phase)).contains(req)) {
+				freeActions.removeKeyValue(trimmedPhase(phase), req);
+			} else if ("O".equals(phase) && freeActions.containsKey("M") && freeActions.getList("M").contains(req)) {
+				freeActions.removeKeyValue("M", req);
+			} else if (!movePhase && !"O".equals(phase)) {
+				freeActions.removeKeyValue("!M", req);
 			}
 			usedObjects.add(go);
 			if (go==ponyObject) {
 				ponyMoves--;
-			}
-			if ((list!=null&&list.isEmpty()) || listOffroadMove!=null) {
-				if (freeActions.containsKey(trimmedPhase(phase))) {
-					freeActions.removeKeyValue(trimmedPhase(phase),new Requirement(go));
-				} else if ("O".equals(phase) && listOffroadMove!=null && listOffroadMove.isEmpty() && freeActions.containsKey("M")) {
-					freeActions.removeKeyValue("M",new Requirement(go));
-				}
-				else if (!movePhase && !"O".equals(phase)) {
-					freeActions.removeKeyValue(trimmedPhase("!M"),new Requirement(go));
-				}
 			}
 		}
 		

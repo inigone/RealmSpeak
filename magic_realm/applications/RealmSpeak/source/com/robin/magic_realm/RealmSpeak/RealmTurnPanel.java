@@ -1462,6 +1462,7 @@ public class RealmTurnPanel extends CharacterFramePanel {
 			}
 			checkGuildTrainingBonus(current);
 			checkGuildDayEndServices(current);
+			checkGuildHiddenAtEvening(current);
 		}
 
 		// PCT-Flow: step 15 — release any remaining followers now that step 14 (the PC's own EOCTMS,
@@ -1513,7 +1514,18 @@ public class RealmTurnPanel extends CharacterFramePanel {
 						getGameHandler().broadcast(character.getGameObject().getName(), result);
 					}
 				}
-				if (GuildOperationsManager.gainsHiddenAtGuild(character) && !character.isHidden()) {
+				break;
+			}
+		}
+	}
+	private void checkGuildHiddenAtEvening(TileLocation current) {
+		CharacterWrapper character = getCharacter();
+		String guildName = character.getCurrentGuild();
+		if (guildName == null || current == null || current.clearing == null) return;
+		if (character.isHidden()) return;
+		for (RealmComponent rc : current.clearing.getClearingComponents()) {
+			if (rc.isGuild() && guildName.equals(rc.getGameObject().getThisAttribute(Constants.GUILD))) {
+				if (GuildOperationsManager.gainsHiddenAtGuild(character)) {
 					character.setHidden(true);
 					getGameHandler().broadcast(character.getGameObject().getName(),
 						character.getName() + " is hidden at the " + rc.getGameObject().getName() + " (guild membership).");
@@ -1527,18 +1539,105 @@ public class RealmTurnPanel extends CharacterFramePanel {
 		CharacterWrapper character = getCharacter();
 		String guildName = character.getCurrentGuild(false); // include pledge holders (Level 0)
 		if (guildName == null || current == null || current.clearing == null) return;
+		// Training requires a full idle day (no actions recorded).
+		if (character.hasDoneActionsToday()) return;
 		for (RealmComponent rc : current.clearing.getClearingComponents()) {
-			if (rc.isGuild() && guildName.equals(rc.getGameObject().getThisAttribute(Constants.GUILD))) {
-				int expiryDay = game.getDay() + 15; // bonus applied at end of day N; first usable day N+1; 14 days = expires BIRDSONG of N+15
-				character.getGameObject().setThisAttribute(Constants.GUILD_TRAINING_EXPIRES, String.valueOf(expiryDay));
-				GuildStore guildStore = character.getCurrentGuildStore(false);
-				if (guildStore != null) {
+			if (!rc.isGuild() || !guildName.equals(rc.getGameObject().getThisAttribute(Constants.GUILD))) continue;
+			GuildStore guildStore = character.getCurrentGuildStore(false);
+			if (guildStore == null) break;
+
+			ArrayList<String[]> available = guildStore.getAvailableTrainings(character);
+			String activeKey = character.getGameObject().getThisAttribute(Constants.GUILD_ACTIVE_TRAINING);
+			String _idleStr = character.getGameObject().getThisAttribute(Constants.GUILD_TRAINING_IDLE_DAYS);
+			int idleDays = (_idleStr != null && !_idleStr.isEmpty()) ? Integer.parseInt(_idleStr) : 0;
+
+			// Nothing to train and nothing in progress — skip
+			if (available.isEmpty() && activeKey == null) break;
+
+			// Build option labels; in-progress training shows day count
+			ArrayList<String> optionLabels = new ArrayList<>();
+			for (String[] opt : available) {
+				String key = opt[0];
+				String label = opt[1];
+				if (key.equals(activeKey)) {
+					int nextDay = idleDays + 1;
+					label = label + " (Day " + nextDay + " of 2" + (nextDay >= 2 ? " — Complete" : "") + ")";
+				}
+				optionLabels.add(label);
+			}
+			optionLabels.add("None");
+
+			String[] options = optionLabels.toArray(new String[0]);
+			final int[] choiceHolder = {-1};
+			javax.swing.JDialog trainingDialog = new javax.swing.JDialog((java.awt.Frame)getMainFrame(), guildName + " Training", true);
+			javax.swing.JPanel btnPanel = new javax.swing.JPanel(new java.awt.GridLayout(options.length, 1, 0, 4));
+			for (int bi = 0; bi < options.length; bi++) {
+				final int bIdx = bi;
+				javax.swing.JButton btn = new javax.swing.JButton(options[bi]);
+				boolean isLastButton = (bi == options.length - 1); // "None" button
+				boolean disabled = !isLastButton && bi < available.size()
+						&& available.get(bi).length > 2 && "disabled".equals(available.get(bi)[2]);
+				if (disabled) {
+					btn.setEnabled(false);
+				} else {
+					btn.addActionListener(ae -> { choiceHolder[0] = bIdx; trainingDialog.dispose(); });
+				}
+				btnPanel.add(btn);
+			}
+			javax.swing.JPanel trainingContent = new javax.swing.JPanel(new java.awt.BorderLayout(0, 10));
+			trainingContent.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 15, 12, 15));
+			trainingContent.add(new javax.swing.JLabel("<html>" + character.getName() + " is at the " + guildName + " with no actions.<br>Choose a TRAINING to pursue today:</html>"), java.awt.BorderLayout.NORTH);
+			trainingContent.add(btnPanel, java.awt.BorderLayout.CENTER);
+			trainingDialog.setContentPane(trainingContent);
+			trainingDialog.pack();
+			trainingDialog.setLocationRelativeTo(getMainFrame());
+			trainingDialog.setVisible(true);
+			int choice = choiceHolder[0];
+
+			// None (last button) or dialog closed
+			if (choice < 0 || choice == options.length - 1) break;
+
+			String chosenKey = available.get(choice)[0];
+
+			// If switching to a different training, reset the counter
+			if (!chosenKey.equals(activeKey)) {
+				idleDays = 0;
+				character.getGameObject().setThisAttribute(Constants.GUILD_ACTIVE_TRAINING, chosenKey);
+			}
+
+			// Auto-hide on each training day (unless already blocked/hidden)
+			if (!character.isBlocked() && !character.isHidden()) {
+				character.setHidden(true);
+				getGameHandler().broadcast(character.getGameObject().getName(),
+					character.getName() + " is hidden while training at the " + guildName + ".");
+				System.out.println("[GUILD_TEST:TRAIN-HIDE-01] "+character.getGameObject().getName()+" hidden on training day");
+			}
+
+			idleDays++;
+			character.getGameObject().setThisAttribute(Constants.GUILD_TRAINING_IDLE_DAYS, String.valueOf(idleDays));
+
+			if (idleDays >= 2) {
+				// Training complete
+				character.getGameObject().removeThisAttribute(Constants.GUILD_ACTIVE_TRAINING);
+				character.getGameObject().setThisAttribute(Constants.GUILD_TRAINING_IDLE_DAYS, "0");
+				if (Constants.GUILD_TRAINING_PLEDGE.equals(chosenKey)) {
+					int expiryDay = game.getDay() + 15; // 14 usable days; expires BIRDSONG of day+15
+					character.getGameObject().setThisAttribute(Constants.GUILD_TRAINING_EXPIRES, String.valueOf(expiryDay));
 					guildStore.applyGuildTrainingBonus(getMainFrame(), character);
 					getGameHandler().broadcast(character.getGameObject().getName(),
-						"Trains at the "+guildName+"; bonus expires on day "+expiryDay+".");
+						"Completes pledge training at the " + guildName + "; bonus expires on day " + expiryDay + ".");
+					System.out.println("[GUILD_TEST:TRAIN-COMPLETE-01] "+character.getGameObject().getName()+" pledge training complete, expires day "+expiryDay);
+				} else {
+					String result = guildStore.applyServiceTraining(getMainFrame(), character, chosenKey);
+					String msg = (result != null) ? result : ("Completes " + chosenKey + " training at the " + guildName + ".");
+					getGameHandler().broadcast(character.getGameObject().getName(), msg);
+					System.out.println("[GUILD_TEST:TRAIN-COMPLETE-02] "+character.getGameObject().getName()+" service training complete: "+chosenKey);
 				}
-				break;
+			} else {
+				getGameHandler().broadcast(character.getGameObject().getName(),
+					"Trains at the " + guildName + ": " + available.get(choice)[1] + " (day " + idleDays + " of 2).");
 			}
+			break;
 		}
 	}
 	private class ActionIconRenderer extends DefaultTableCellRenderer {
