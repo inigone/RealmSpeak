@@ -6560,12 +6560,27 @@ public class CharacterWrapper extends GameObjectWrapper {
 		clearingPlot = new ArrayList<>();
 		clearingPlot.add(getCurrentLocation());
 
+		int untrackableIdx = getUntrackableMoveActionIndex();
+		int i = 0;
 		for (String action : getCurrentActions()) {
-			if (action.indexOf('-')>0) {
-				TileLocation tl = ClearingUtility.deduceLocationFromAction(getGameObject().getGameData(),action);
+			if (i != untrackableIdx && action.indexOf('-') > 0) {
+				TileLocation tl = ClearingUtility.deduceLocationFromAction(getGameObject().getGameData(), action);
 				clearingPlot.add(tl);
 			}
+			i++;
 		}
+	}
+
+	public void setUntrackableMoveActionIndex(int idx) {
+		getGameObject().setThisAttribute(Constants.UNTRACKABLE_MOVE_ACTION_INDEX, idx);
+	}
+	public int getUntrackableMoveActionIndex() {
+		String val = getGameObject().getThisAttribute(Constants.UNTRACKABLE_MOVE_ACTION_INDEX);
+		if (val == null) return -1;
+		try { return Integer.parseInt(val); } catch (NumberFormatException e) { return -1; }
+	}
+	public void clearUntrackableMoveActionIndex() {
+		getGameObject().removeThisAttribute(Constants.UNTRACKABLE_MOVE_ACTION_INDEX);
 	}
 
 	public void chompClearingPlot() {

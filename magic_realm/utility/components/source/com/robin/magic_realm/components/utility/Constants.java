@@ -1159,4 +1159,6 @@ public class Constants {
 	
 	public static final String CACHE_NAME = "'s Cache #";
 	public static final String NATIVE_CACHE = "native_cache";
+
+	public static final String UNTRACKABLE_MOVE_ACTION_INDEX = "_utmv_idx"; // 0-based index of a move in today's plan whose destination must not be revealed (e.g. hidden-gate leap); -1/absent = none
 }

@@ -247,6 +247,7 @@ public class CharacterActionPanel extends CharacterFramePanel {
 			if (c!=null) {
 				StringBuffer sb = new StringBuffer();
 				Iterator<String> vai = null;
+				int untrackableIdx = today ? getCharacter().getUntrackableMoveActionIndex() : -1;
 				if (today) { // only today is drawn using html
 					sb.append("<html>");
 					Collection<String> v = getCharacter().getCurrentActionValids();
@@ -256,13 +257,20 @@ public class CharacterActionPanel extends CharacterFramePanel {
 					vai = v.iterator();
 				}
 				int zero = sb.length();
-				for (String action : c) {			
-					// Truncate anything starting with a tilde (~)
-					int tilde = action.indexOf('~');
-					if (tilde>=0) {
-						action = action.substring(0,tilde);
+				int actionIdx = 0;
+				for (String action : c) {
+					// Mask hidden-gate move destinations so the player can't read the destination clearing
+					if (today && actionIdx == untrackableIdx) {
+						action = "M-Gate";
+					} else {
+						// Truncate anything starting with a tilde (~)
+						int tilde = action.indexOf('~');
+						if (tilde>=0) {
+							action = action.substring(0,tilde);
+						}
 					}
-					
+					actionIdx++;
+
 					if (sb.length()>zero) {
 						sb.append(",");
 					}
@@ -282,7 +290,7 @@ public class CharacterActionPanel extends CharacterFramePanel {
 					else {
 						sb.append(action);
 					}
-					
+
 				}
 				if (today) {
 					sb.append("</html>");

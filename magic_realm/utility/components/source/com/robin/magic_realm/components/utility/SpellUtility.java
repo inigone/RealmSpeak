@@ -91,7 +91,7 @@ public class SpellUtility {
 			return;
 		}
 		// Get the map to pop to the forefront, centered on the clearing, and the move possibilities marked
-		TileLocation chosen;
+		TileLocation chosen = null;
 		TileLocation planned = character.getPlannedLocation();
 		if (teleportType==TeleportType.RandomClearing) {
 			ArrayList<ClearingDetail> clearings = planned.tile.getClearings();
@@ -130,16 +130,46 @@ public class SpellUtility {
 					break;
 				case KnownGate:
 					ArrayList<GateChitComponent> knownGates = findKnownGatesForCharacter(character);
-					if (!knownGates.isEmpty()) {
-						CenteredMapView.getSingleton().setMarkClearingAlertText("Which known gate?");
-						for (GateChitComponent gate:knownGates) {
-							ClearingDetail clearing = gate.getCurrentLocation().clearing;
-							clearing.setMarked(true);
-						}
-					}
-					else {
+					if (knownGates.isEmpty()) {
 						JOptionPane.showMessageDialog(frame,"The "+character.getGameObject().getName()+" has not discovered any gates!  Spell fails.",reason,JOptionPane.WARNING_MESSAGE);
 						return;
+					}
+					ArrayList<GateChitComponent> revealedGates = new ArrayList<>();
+					ArrayList<GateChitComponent> hiddenGates = new ArrayList<>();
+					for (GateChitComponent gate : knownGates) {
+						if (gate.isFaceUp()) revealedGates.add(gate);
+						else hiddenGates.add(gate);
+					}
+					if (!hiddenGates.isEmpty()) {
+						// Hidden gates known: show leap-of-faith dialog first (no cancel for spell — drawn in!)
+						String sel = chooseHiddenGateDialog(frame, hiddenGates, revealedGates, false);
+						if ("Open an unhidden Gate".equals(sel)) {
+							// fall through to map UI below
+						} else if (sel == null) {
+							// dismissed — treat as "Open an unhidden Gate" if possible, else spell fails
+							if (revealedGates.isEmpty()) return;
+							// fall through to map UI
+						} else {
+							// "Open the hidden <name>" was selected — resolve to its TileLocation
+							for (GateChitComponent gate : hiddenGates) {
+								String expectedLabel = "Open the hidden " + gate.getGameObject().getName();
+								if (expectedLabel.equals(sel)) {
+									chosen = getHiddenGateTrueLocation(gate);
+									break;
+								}
+							}
+						}
+					}
+					// Map UI for unhidden (revealed) gates only
+					if (chosen == null) {
+						if (revealedGates.isEmpty()) {
+							JOptionPane.showMessageDialog(frame,"The "+character.getGameObject().getName()+" has not discovered any gates!  Spell fails.",reason,JOptionPane.WARNING_MESSAGE);
+							return;
+						}
+						CenteredMapView.getSingleton().setMarkClearingAlertText("Which known gate?");
+						for (GateChitComponent gate : revealedGates) {
+							gate.getCurrentLocation().clearing.setMarked(true);
+						}
 					}
 					break;
 				case ClearingInSameTile:
@@ -150,9 +180,11 @@ public class SpellUtility {
 					}
 					break;
 			}
-			TileLocationChooser chooser = new TileLocationChooser(frame,CenteredMapView.getSingleton(),planned);
-			chooser.setVisible(true);
-			chosen = chooser.getSelectedLocation();
+			if (chosen == null) {
+				TileLocationChooser chooser = new TileLocationChooser(frame,CenteredMapView.getSingleton(),planned);
+				chooser.setVisible(true);
+				chosen = chooser.getSelectedLocation();
+			}
 		}
 		
 		HostPrefWrapper hostPrefs = HostPrefWrapper.findHostPrefs(character.getGameData());
@@ -235,7 +267,77 @@ public class SpellUtility {
 //		}
 		return knownGates;
 	}
-	
+
+	/**
+	 * Shows the hidden-gate chooser dialog for gate travel.
+	 * Hidden gates are listed as enabled choices (leap of faith).
+	 * "Open Unhidden Gate" is always present, enabled only when revealedGates is non-empty.
+	 * A "Cancel" button is added only when withCancel is true (physical move; not spell —
+	 * spell casters are drawn in whether they like it or not).
+	 *
+	 * Returns the raw selection string:
+	 *   - "Open the hidden X" → player chose a hidden gate; caller looks it up in hiddenGates
+	 *   - "Open an unhidden Gate" → player wants map UI for revealed gates
+	 *   - "Don't Use Gate" → player ignores the gate; caller shows normal move options (withCancel only)
+	 *   - "Cancel"     → player cancelled (only possible when withCancel is true)
+	 *   - null         → dialog dismissed via window close
+	 */
+	public static String chooseHiddenGateDialog(JFrame frame,
+			ArrayList<GateChitComponent> hiddenGates,
+			ArrayList<GateChitComponent> revealedGates,
+			boolean withCancel) {
+		boolean hasUnhidden = !revealedGates.isEmpty();
+		String hiddenNote = "\n(A hidden gate is a gate which has not yet been revealed on the map.)";
+		String oug_button_text = "Open an unhidden Gate";
+		String message1 = "You have knowledge of hidden gates only.\nSelect one to open." + hiddenNote;
+		String message2 = "You have knowledge of both hidden and unhidden gates.\nSelect a hidden gate or '" + oug_button_text + "'." + hiddenNote;
+		String message = hasUnhidden ? message2 : message1;
+		ButtonOptionDialog chooser = new ButtonOptionDialog(frame, null,
+				message, "Gate Travel", false);
+		for (GateChitComponent gate : hiddenGates) {
+			String button_label = "Open the hidden " + gate.getGameObject().getName();
+			chooser.addSelectionObject(button_label, true);
+		}
+		chooser.addSelectionObject(oug_button_text, hasUnhidden);
+		if (withCancel) {
+			chooser.addSelectionObject("Don't Use Gate", true);
+			chooser.addSelectionObject("Cancel", true);
+		}
+		chooser.setVisible(true);
+		return (String) chooser.getSelectedObject();
+	}
+
+	/**
+	 * Returns the true target TileLocation for a hidden (face-down) gate chit.
+	 * Hidden gates stored inside a Red Special (e.g. Lost Castle) report the Red Special's
+	 * clearing via getCurrentLocation(), not the gate's own clearing attribute.
+	 * This method looks at the gate's own "clearing" attribute and resolves it against the
+	 * containing tile, bypassing any intermediate Red Special parent.
+	 */
+	public static TileLocation getHiddenGateTrueLocation(GateChitComponent gate) {
+		String ownClearing = gate.getGameObject().getThisAttribute("clearing");
+		// Walk up the hold chain to find the tile, skipping red-special intermediates
+		GameObject go = gate.getGameObject();
+		while (go.getHeldBy() != null) {
+			go = go.getHeldBy();
+			RealmComponent rc = RealmComponent.getRealmComponent(go);
+			if (rc != null && rc.isTile()) {
+				TileComponent tile = (TileComponent) rc;
+				if (ownClearing != null) {
+					ClearingDetail clearing = tile.getClearing(ownClearing);
+					if (clearing != null) return new TileLocation(clearing);
+				}
+				return new TileLocation(tile);
+			}
+		}
+		return gate.getCurrentLocation(); // fallback
+	}
+
+	/** Returns all gates in the character's DISC_OTHER list (face-up or face-down). */
+	public static ArrayList<GateChitComponent> findKnownGatesForMovement(CharacterWrapper character) {
+		return findKnownGatesForCharacter(character);
+	}
+
 	/*
 	 * b.1) When a character Teleports due to a Wish, he and all
 of his horses and items (regardless of their weight) instantly

@@ -9,15 +9,18 @@ import javax.swing.*;
 
 import com.robin.game.objects.GameObject;
 import com.robin.magic_realm.components.ClearingDetail;
+import com.robin.magic_realm.components.GateChitComponent;
 import com.robin.magic_realm.components.PathDetail;
 import com.robin.magic_realm.components.RealmComponent;
 import com.robin.magic_realm.components.TileComponent;
+import com.robin.magic_realm.components.attribute.TileLocation;
 import com.robin.magic_realm.components.attribute.*;
 import com.robin.magic_realm.components.attribute.DayAction.ActionId;
 import com.robin.magic_realm.components.swing.RealmComponentOptionChooser;
 import com.robin.magic_realm.components.utility.ClearingUtility;
 import com.robin.magic_realm.components.utility.Constants;
 import com.robin.magic_realm.components.utility.DebugUtility;
+import com.robin.magic_realm.components.utility.SpellUtility;
 import com.robin.magic_realm.components.wrapper.CharacterWrapper;
 import com.robin.magic_realm.components.wrapper.HostPrefWrapper;
 
@@ -97,6 +100,8 @@ public class CharacterActionControlManager {
 	private RealmGameHandler gameHandler;
 	private CharacterWrapper character;
 	private String currentlyRecordingAction = null; // a holder that indicates the player is in the middle of recording an action
+	private boolean suppressClearingPlot = false;  // true during hidden-gate moves: destination is secret, don't draw the line
+	private boolean movedViaHiddenGate = false;    // true after a hidden-gate move: suppress move highlights for the rest of the day
 	private boolean timeToSend = false;
 	
 	public CharacterActionControlManager(RealmGameHandler gameHandler,CharacterWrapper character) {
@@ -449,17 +454,31 @@ public class CharacterActionControlManager {
 					}
 				}
 				if (continueWithRecord) {
+					// Capture the index before the action is added so we can mark hidden-gate moves
+					int untrackableIdx = suppressClearingPlot
+							? (getCharacter().getCurrentActions() == null ? 0 : getCharacter().getCurrentActions().size())
+							: -1;
 					if (doRecord(theAction,tl,cost)) {
-						if (getCharacter().getClearingPlot()==null) {
-							getCharacter().rebuildClearingPlot();
+						if (!suppressClearingPlot) {
+							if (getCharacter().getClearingPlot()==null) {
+								getCharacter().rebuildClearingPlot();
+							}
+							getCharacter().getClearingPlot().add(tl);
+							if (rtp!=null) {
+								updateControls(rtp.getPhaseManager(),true,false);
+							}
+							if (cap!=null) {
+								getGameHandler().getInspector().getMap().setClearingPlot(new ArrayList<TileLocation>(getCharacter().getClearingPlot()));
+							}
+						} else {
+							getCharacter().setUntrackableMoveActionIndex(untrackableIdx);
+							suppressClearingPlot = false;
+							if (rtp!=null) {
+								updateControls(rtp.getPhaseManager(),true,false);
+							}
 						}
-						getCharacter().getClearingPlot().add(tl); // NPE - is this after reloading a game where actions were recorded?
-						if (rtp!=null) {
-							updateControls(rtp.getPhaseManager(),true,false);
-						}
-						if (cap!=null) {
-							getGameHandler().getInspector().getMap().setClearingPlot(new ArrayList<TileLocation>(getCharacter().getClearingPlot()));
-						}
+					} else {
+						suppressClearingPlot = false;
 					}
 				}
 			}
@@ -519,15 +538,24 @@ public class CharacterActionControlManager {
 	private void doBackspace() {
 		// cap better NOT be null here!
 		cap.scrollActionTableToVisible();
-		
+
 		ArrayList<String> actions = new ArrayList<>();
 		Collection<String> c = getCharacter().getCurrentActions();
+		int untrackableIdx = getCharacter().getUntrackableMoveActionIndex();
 		if (c!=null && !c.isEmpty()) {
 			actions.addAll(c);
-			String removed = actions.remove(actions.size()-1);
+			int removedIdx = actions.size() - 1;
+			String removed = actions.remove(removedIdx);
 			if (removed.startsWith(DayAction.MOVE_ACTION.getCode()) || removed.startsWith(DayAction.FLY_ACTION.getCode())) {
-				// deleting a move, so delete a clearing plot
-				getCharacter().chompClearingPlot();
+				if (removedIdx == untrackableIdx) {
+					// Deleted the untrackable move itself — reveal nothing, clear the index
+					getCharacter().clearUntrackableMoveActionIndex();
+					movedViaHiddenGate = false;
+					untrackableIdx = -1;
+				} else {
+					// deleting a normal move, so delete a clearing plot entry
+					getCharacter().chompClearingPlot();
+				}
 			}
 			if (removed.startsWith(DayAction.FOLLOW_ACTION.getCode())) {
 				CharacterWrapper guide = getCharacter().getCharacterImFollowing();
@@ -540,7 +568,8 @@ public class CharacterActionControlManager {
 				}
 			}
 		}
-		if (cap!=null) {
+		if (cap!=null && untrackableIdx < 0) {
+			// Only update the map plot when there is no active hidden-gate suppression
 			if (getCharacter().getClearingPlot()==null) {
 				getCharacter().rebuildClearingPlot();
 			}
@@ -590,18 +619,78 @@ public class CharacterActionControlManager {
 		if (rtp!=null) { // If this is live, then the clearing plot is meaningless
 			getCharacter().resetClearingPlot();
 		}
+		// Sync from character attribute — guards stay correct even after manager re-init
+		if (!movedViaHiddenGate) {
+			movedViaHiddenGate = getCharacter().getUntrackableMoveActionIndex() >= 0;
+		}
+		boolean dontUseGate = false; // set true when player explicitly declines a gate; re-enables highlights
 		TileLocation tl = getCharacter().getPlannedLocation();
-		ArrayList<ClearingDetail> ac = getCharacter().findAvailableClearingMoves();
-		ArrayList<ClearingDetail> pc = getCharacter().findPossibleClearingMoves();
-		getGameHandler().getInspector().getMap().markClearings(ac,true);
-		getGameHandler().getInspector().getMap().markClearings(pc,true,Color.yellow);
-		if (tl.isInClearing()) {
-			ClearingDetail cc = tl.clearing;
-			cc.setMarked(true);
-			cc.setMarkColor(Color.yellow);
+
+		// If the character is on a discovered gate clearing that has hidden gates, offer the leap-of-faith dialog first
+		if (tl.isInClearing() && tl.clearing.hasKnownGate(getCharacter())) {
+			ArrayList<GateChitComponent> allKnown = SpellUtility.findKnownGatesForMovement(getCharacter());
+			ArrayList<GateChitComponent> hiddenGates = new ArrayList<>();
+			ArrayList<GateChitComponent> revealedGates = new ArrayList<>();
+			for (GateChitComponent gate : allKnown) {
+				// Exclude gates at the character's current clearing — those are the departure gate, not destinations
+				TileLocation gateLoc = gate.getCurrentLocation();
+				if (gateLoc.isInClearing() && gateLoc.clearing == tl.clearing) continue;
+				if (gate.isFaceUp()) revealedGates.add(gate);
+				else hiddenGates.add(gate);
+			}
+			if (!hiddenGates.isEmpty()) {
+				String sel = SpellUtility.chooseHiddenGateDialog(
+						getGameHandler().getMainFrame(), hiddenGates, revealedGates, true);
+				if (sel == null || "Cancel".equals(sel)) {
+					return; // cancelled — abort move recording
+				}
+				if ("Don't Use Gate".equals(sel)) {
+					dontUseGate = true; // show move options even though movedViaHiddenGate is true
+				} else if (!"Open an unhidden Gate".equals(sel)) {
+					// A hidden gate was chosen — record the move directly, no map click needed
+					for (GateChitComponent gate : hiddenGates) {
+						String expectedLabel = "Open the hidden " + gate.getGameObject().getName();
+						if (expectedLabel.equals(sel)) {
+							currentlyRecordingAction = DayAction.MOVE_ACTION.getCode();
+							recordingARed = false;
+							suppressClearingPlot = true; // destination is secret — don't draw the movement line
+							movedViaHiddenGate = true;   // suppress move highlights for all subsequent moves this day
+							finishMapSelect(SpellUtility.getHiddenGateTrueLocation(gate));
+							return;
+						}
+					}
+					return; // shouldn't reach here
+				} else {
+					// "Open an unhidden Gate": show map for revealed gates only
+					if (revealedGates.isEmpty()) {
+						return; // no revealed gates to show — abort
+					}
+					getGameHandler().getInspector().getMap().markAllClearings(false);
+					for (GateChitComponent gate : revealedGates) {
+						gate.getCurrentLocation().clearing.setMarked(true);
+					}
+					startMapSelect(DayAction.MOVE_ACTION.getCode(), "MOVE to which gate?");
+					if (getGameHandler().isOption(RealmSpeakOptions.MAP_FOLLOW_CHARACTER)) {
+						getGameHandler().getInspector().getMap().centerOn(tl);
+					}
+					return;
+				}
+			}
+		}
+
+		if (!movedViaHiddenGate || dontUseGate) {
+			ArrayList<ClearingDetail> ac = getCharacter().findAvailableClearingMoves();
+			ArrayList<ClearingDetail> pc = getCharacter().findPossibleClearingMoves();
+			getGameHandler().getInspector().getMap().markClearings(ac,true);
+			getGameHandler().getInspector().getMap().markClearings(pc,true,Color.yellow);
+			if (tl.isInClearing()) {
+				ClearingDetail cc = tl.clearing;
+				cc.setMarked(true);
+				cc.setMarkColor(Color.yellow);
+			}
 		}
 		startMapSelect(DayAction.MOVE_ACTION.getCode(),"MOVE to which clearing?");
-		if (getGameHandler().isOption(RealmSpeakOptions.MAP_FOLLOW_CHARACTER)) {
+		if (!movedViaHiddenGate && getGameHandler().isOption(RealmSpeakOptions.MAP_FOLLOW_CHARACTER)) {
 			getGameHandler().getInspector().getMap().centerOn(tl);
 		}
 	}
@@ -808,7 +897,9 @@ public class CharacterActionControlManager {
 		
 		Collection<String> c = getCharacter().getCurrentActions();
 		if (c==null || c.isEmpty()) {
-			// Recording the first action?  Reset the clearingPlot.
+			// Recording the first action?  Reset the clearingPlot and hidden-gate state.
+			movedViaHiddenGate = false;
+			getCharacter().clearUntrackableMoveActionIndex();
 			ArrayList<TileLocation> plot = new ArrayList<>();
 			plot.add(getCharacter().getCurrentLocation()); // start the plot off with the current location
 			getCharacter().setClearingPlot(plot);

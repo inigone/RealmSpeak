@@ -677,7 +677,7 @@ public class ClearingUtility {
 		// First, make sure there is a gate (or gates) in BOTH clearings
 		if (targetClearing.hasKnownGate(character)) {
 			TileLocation current = character.getCurrentLocation();
-			if (current.isInClearing() && current.clearing.hasKnownGate(character)) {
+			if (current.isInClearing() && current.clearing != targetClearing && current.clearing.hasKnownGate(character)) {
 				return true;
 			}
 		}
