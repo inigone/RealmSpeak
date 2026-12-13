@@ -310,7 +310,7 @@ public class CharacterTabViewWarningsManager {
 		boolean ponyDoubles = false;
 		GameObject steedObj = frame.character.getPonyGameObject();
 		if (steedObj != null) {
-			SteedChitComponent steed = (SteedChitComponent) RealmComponent.getRealmComponent(steedObj);
+			BattleHorse steed = (BattleHorse) RealmComponent.getRealmComponent(steedObj);
 			if (steed.extraMove()) nsLeft++;
 			else if (steed.doublesMove()) ponyDoubles = true;
 		}
