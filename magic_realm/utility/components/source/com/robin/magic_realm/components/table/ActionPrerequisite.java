@@ -58,6 +58,10 @@ public class ActionPrerequisite {
 			// this new custom ability can unlock anything
 			return true;
 		}
+		if (character.getGameObject().hasThisAttribute(Constants.GUILD_UNLOCK_LEARNED)) {
+			// Thieves Guild Master service: learned to open any locked treasure or site
+			return true;
+		}
 		
 		// Otherwise, look for the lost keys
 		GamePool pool = new GamePool();
