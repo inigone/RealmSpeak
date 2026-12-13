@@ -15,6 +15,7 @@ import com.robin.magic_realm.components.attribute.DayAction.ActionId;
 import com.robin.magic_realm.components.quest.CharacterActionType;
 import com.robin.magic_realm.components.quest.Quest;
 import com.robin.magic_realm.components.quest.requirement.QuestRequirementParams;
+import com.robin.magic_realm.components.store.GuildOperationsManager;
 import com.robin.magic_realm.components.store.GuildStore;
 import com.robin.magic_realm.components.store.Store;
 import com.robin.magic_realm.components.swing.*;
@@ -181,6 +182,7 @@ public class ActionRow {
 			roller = DieRollBuilder.getDieRollBuilder(gameHandler.getMainFrame(),character).createRoller(realmTable);
 			if (realmTable instanceof StealAttempt) {
 				roller.addModifier(character.getStealAttempts());
+				roller.addModifier(((StealAttempt)realmTable).getEnemyModifier(character));
 			}
 			boolean hasForesight = character.affectedByKey(Constants.FORESIGHT);
 			boolean drinksActive = character.getGameObject().hasThisAttribute(Constants.DRINKS_BOUGHT);
@@ -1762,7 +1764,9 @@ public class ActionRow {
 			if (current.isInClearing()
 					&& (current.tile.getGameObject().hasThisAttribute(Constants.SP_STORMY) || current.tile.getGameObject().hasThisAttribute(Constants.EVENT_VIOLENT_STORM))
 					&& !current.clearing.isCave()
-					&& !current.clearing.holdsDwellingWithShelter()) {
+					&& !current.clearing.holdsDwellingWithShelter()
+					&& !(current.clearing.holdsGuild()
+						&& character.isGuildMember(current.clearing.getGuild()))) {
 				// Ended a phase in a stormy clearing, and haven't been affected yet, so...
 				return true;
 			}
@@ -2675,7 +2679,6 @@ public class ActionRow {
 	private static final String TRADE_REPAIR_BLACKSMITH = "Repair Armor (Blacksmith)";
 	private static final String TRADE_CLERIC = "Cleric Services";
 	private static final String TRADE_JOIN = "Join Guild";
-	private static final String TRADE_LEAVE = "Leave Guild";
 	private static final String TRADE_SERVICES = "Guild Services";
 	private void doTradeAction() {
 		HostPrefWrapper hostPrefs = HostPrefWrapper.findHostPrefs(gameHandler.getClient().getGameData());
@@ -2697,13 +2700,8 @@ public class ActionRow {
 						if (character.isGuildMember(rc)) {
 							key = chooser.generateOption(TRADE_SERVICES);
 						}
-						else if ((character.getCurrentGuild()==null && !character.hasGuildJoinRequirement()) || hostPrefs.hasPref(Constants.GUILDS_LEAVING)) {
+						else if (character.getCurrentGuild()==null && !character.hasGuildJoinRequirement()) {
 							key = chooser.generateOption(TRADE_JOIN);
-						}
-						else if (hostPrefs.hasPref(Constants.GUILDS_LEAVING) && (character.getCurrentGuild()!=null || character.hasGuildJoinRequirement())) {
-							if (character.getCurrentGuild(false).matches(rc.getGameObject().getThisAttribute(RealmComponent.GUILD))) {
-								key = chooser.generateOption(TRADE_LEAVE);
-							}
 						}
 						if (key!=null) {
 							chooser.addRealmComponentToOption(key,rc,RealmComponentOptionChooser.DisplayOption.Darkside);
@@ -2769,41 +2767,12 @@ public class ActionRow {
 					}
 				}
 				else if (trader.isGuild() && selText.equals(TRADE_JOIN)) {
-					character.setCurrentGuild(trader.getGameObject().getThisAttribute(RealmComponent.GUILD));
-					if (hostPrefs.hasPref(Constants.GUILDS_JOIN_REQUIREMENT)) {
-						character.setGuildJoinRequirement(true);
-						result = "Accepted the guild join requirement of "+trader.getGameObject().getName();
-					} else {
-						if (hostPrefs.hasPref(Constants.GUILDS_START_LEVEL)) {
-							character.setCurrentGuildLevel(0);
-						}
-						else {
-							character.setCurrentGuildLevel(1);
-							if (hostPrefs.hasPref(Constants.GUILDS_BENEFITS)) {
-								GuildStore store = Store.getGuildStore((GuildChitComponent)trader,character);
-								store.applyGuildBenefit1(gameHandler.getMainFrame(), character);
-							}
-						}
-						result = "Joined the "+trader.getGameObject().getName();
-					}
-					if (hostPrefs.hasPref(Constants.GUILDS_QUESTS_FOR_MEMBERS_ONLY)) {
-						character.discardNonEligibleGuildQuests();
-					}
-				}
-				else if (trader.isGuild() && selText.equals(TRADE_LEAVE)) {
-					character.clearGuild();
-					result = "Left the "+trader.getGameObject().getName();
-					if (hostPrefs.hasPref(Constants.GUILDS_QUESTS_FOR_MEMBERS_ONLY)) {
-						character.discardNonEligibleGuildQuests();
-					}
+					GuildOperationsManager.acceptPledge(character, trader.getGameObject().getThisAttribute(RealmComponent.GUILD));
+					result = "Accepted the guild join requirement of "+trader.getGameObject().getName();
 				}
 				else if (trader.isGuild() && selText.equals(TRADE_SERVICES)) {
 					GuildStore store = Store.getGuildStore((GuildChitComponent)trader,character);
-					if (hostPrefs.hasPref(Constants.GUILDS_NO_SERVICES)) {
-						JOptionPane.showMessageDialog(gameHandler.getMainFrame(),"No Guild Services","Store Not Available!",JOptionPane.PLAIN_MESSAGE,trader.getIcon());
-						completed = false;
-					}
-					else if (store!=null && store.canUseStore()) {
+					if (store!=null && store.canUseStore()) {
 						result = store.doService(gameHandler.getMainFrame());
 						if (result==null) completed = false;
 					}

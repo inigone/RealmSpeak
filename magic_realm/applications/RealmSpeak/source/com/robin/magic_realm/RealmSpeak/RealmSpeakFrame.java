@@ -2,6 +2,7 @@ package com.robin.magic_realm.RealmSpeak;
 
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.image.BufferedImage;
 import java.io.*;
 import java.net.URL;
 import java.util.*;
@@ -175,6 +176,7 @@ public class RealmSpeakFrame extends JFrameWithStatus {
 			protected JMenuItem searchTables;
 			protected JMenuItem meetingTable;
 			protected JMenuItem commerceTable;
+			protected JMenuItem stealTable;
 			protected JMenuItem missileTable;
 			protected JMenuItem optionalCombatTables;
 			protected JMenuItem revMissileTable;
@@ -316,6 +318,132 @@ public class RealmSpeakFrame extends JFrameWithStatus {
 		ImageIcon frameIcon = ImageCache.getIcon(iconPath);
 		FrameManager.showDefaultManagedFrame(RealmSpeakFrame.this,new JLabel(icon),title,null,false,frameIcon);
 	}
+	private void showBufferedImage(String title, BufferedImage img) {
+		ImageIcon icon = new ImageIcon(img);
+		ImageIcon frameIcon = IconFactory.findIcon("images/logo/icon.gif");
+		FrameManager.showDefaultManagedFrame(RealmSpeakFrame.this, new JLabel(icon), title, null, false, frameIcon);
+	}
+	private void showStealTable() {
+		// Two tables side-by-side: Steal Attempt (left) and Steal Reward (right).
+		// Rendered on-demand with Java2D so no GIF file is needed.
+		int colW0 = 30, colW1 = 300, colW2 = 170, pad = 12, rowH = 22;
+		int tableW1 = colW0 + colW1, tableW2 = colW0 + colW2;
+		int headerH = 28, titleH = 30;
+		int rows = 6;
+		int footnoteH = 18;
+		int totalW = tableW1 + pad + tableW2 + pad * 2;
+		int totalH = titleH + headerH + rows * rowH + pad * 2 + footnoteH;
+
+		BufferedImage img = new BufferedImage(totalW, totalH, BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = img.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+		g.setColor(new Color(0xF5F0E8));
+		g.fillRect(0, 0, totalW, totalH);
+
+		Font titleFont = new Font("SansSerif", Font.BOLD, 13);
+		Font subtitleFont = new Font("SansSerif", Font.PLAIN, 11);
+		Font headerFont = new Font("SansSerif", Font.BOLD, 11);
+		Font cellFont = new Font("SansSerif", Font.PLAIN, 11);
+
+		String[][] attemptRows = {
+			{ "1", "Desired item — player's choice" },
+			{ "2", "Roll on Reward table (−1 modifier)" },
+			{ "3", "Roll on Reward table" },
+			{ "4", "Roll on Reward table" },
+			{ "5", "Suspect — lose 1 friendliness level" },
+			{ "6", "Caught/Blocked — Natives become Enemy" },
+		};
+		String[][] rewardRows = {
+			{ "1", "Choice" },
+			{ "2", "Mount" },
+			{ "3", "Armor (player's choice)" },
+			{ "4", "Treasure (random)" },
+			{ "5", "10 gold" },
+			{ "6", "Nothing" },
+		};
+
+		// Draw left table (Steal Attempt)
+		int x1 = pad, y1 = pad;
+		drawStealSubTable(g, x1, y1, tableW1,
+				titleH, headerH, rowH, colW0, colW1,
+				"STEAL ATTEMPT TABLE", null,
+				new String[]{"Die", "Result"}, attemptRows, titleFont, subtitleFont, headerFont, cellFont);
+
+		// Draw right table (Steal Reward)
+		int x2 = pad + tableW1 + pad;
+		drawStealSubTable(g, x2, y1, tableW2,
+				titleH, headerH, rowH, colW0, colW2,
+				"STEAL REWARD TABLE", null,
+				new String[]{"Die", "Result"}, rewardRows, titleFont, subtitleFont, headerFont, cellFont);
+
+		// Footnote below both tables
+		int footnoteY = pad + titleH + headerH + rows * rowH + pad;
+		g.setFont(new Font("SansSerif", Font.ITALIC, 10));
+		g.setColor(new Color(0x444444));
+		g.drawString("* +1 DRM when stealing from a native group that considers you an Enemy.", pad, footnoteY + 12);
+
+		g.dispose();
+		showBufferedImage("Steal Tables", img);
+	}
+	private void drawStealSubTable(Graphics2D g, int x, int y, int tableW,
+			int titleH, int headerH, int rowH, int col0W, int col1W,
+			String title, String subtitle, String[] headers, String[][] rows,
+			Font titleFont, Font subtitleFont, Font headerFont, Font cellFont) {
+		// Title bar
+		g.setColor(new Color(0x3A2A1A));
+		g.fillRect(x, y, tableW, titleH);
+		g.setColor(Color.WHITE);
+		g.setFont(titleFont);
+		FontMetrics tfm = g.getFontMetrics();
+		int titleY = (subtitle != null) ? y + 4 + tfm.getAscent() : y + (titleH + tfm.getAscent()) / 2 - 2;
+		g.drawString(title, x + 4, titleY);
+		if (subtitle != null) {
+			g.setFont(subtitleFont);
+			FontMetrics sfm = g.getFontMetrics();
+			g.drawString(subtitle, x + 4, titleY + sfm.getAscent() + 2);
+		}
+
+		// Header row
+		int hy = y + titleH;
+		g.setColor(new Color(0x6B4E2A));
+		g.fillRect(x, hy, tableW, headerH);
+		g.setColor(Color.WHITE);
+		g.setFont(headerFont);
+		FontMetrics hfm = g.getFontMetrics();
+		int baseline = hy + (headerH + hfm.getAscent()) / 2 - 2;
+		g.drawString(headers[0], x + 6, baseline);
+		g.drawString(headers[1], x + col0W + 6, baseline);
+
+		// Data rows
+		g.setFont(cellFont);
+		FontMetrics cfm = g.getFontMetrics();
+		for (int i = 0; i < rows.length; i++) {
+			int ry = hy + headerH + i * rowH;
+			g.setColor(i % 2 == 0 ? Color.WHITE : new Color(0xEDE8DF));
+			g.fillRect(x, ry, tableW, rowH);
+			g.setColor(Color.BLACK);
+			int rb = ry + (rowH + cfm.getAscent()) / 2 - 2;
+			g.drawString(rows[i][0], x + 6, rb);
+			g.drawString(rows[i][1], x + col0W + 6, rb);
+		}
+
+		// Grid lines
+		g.setColor(new Color(0x9A8060));
+		g.setStroke(new BasicStroke(1f));
+		int tableH = titleH + headerH + rows.length * rowH;
+		g.drawRect(x, y, tableW - 1, tableH - 1);
+		// vertical divider
+		g.drawLine(x + col0W, y + titleH, x + col0W, y + tableH - 1);
+		// horizontal lines after title and header
+		g.drawLine(x, y + titleH, x + tableW - 1, y + titleH);
+		g.drawLine(x, y + titleH + headerH, x + tableW - 1, y + titleH + headerH);
+		for (int i = 1; i < rows.length; i++) {
+			int ry = y + titleH + headerH + i * rowH;
+			g.drawLine(x, ry, x + tableW - 1, ry);
+		}
+	}
 	private void showRtf(String path) {
 		StringBuffer sb = new StringBuffer();
 		try {
@@ -337,8 +465,12 @@ public class RealmSpeakFrame extends JFrameWithStatus {
 		detail.setText(sb.toString());
 		JScrollPane sp = new JScrollPane(detail);
 		detail.setCaretPosition(0);
-		ComponentTools.lockComponentSize(sp,800,600);
-		JOptionPane.showMessageDialog(this,sp);
+		JDialog dialog = new JDialog(this,"Rules",true);
+		dialog.setContentPane(sp);
+		dialog.setSize(800,600);
+		dialog.setResizable(true);
+		dialog.setLocationRelativeTo(this);
+		dialog.setVisible(true);
 	}
 	private void showMemory() {
 		StringBuffer sb = new StringBuffer();
@@ -1253,6 +1385,13 @@ public class RealmSpeakFrame extends JFrameWithStatus {
 					});
 					commerceTable.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C,InputEvent.SHIFT_MASK|InputEvent.CTRL_MASK));
 				tablesMenuView.add(commerceTable);
+					stealTable = new JMenuItem("Steal Attempt");
+					stealTable.addActionListener(new ActionListener() {
+						public void actionPerformed(ActionEvent ev) {
+							showStealTable();
+						}
+					});
+				tablesMenuView.add(stealTable);
 					missileTable = new JMenuItem("Missile");
 					missileTable.addActionListener(new ActionListener() {
 						public void actionPerformed(ActionEvent ev) {

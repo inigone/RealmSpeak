@@ -31,6 +31,7 @@ import com.robin.magic_realm.components.events.RealmEvents;
 import com.robin.magic_realm.components.quest.GamePhaseType;
 import com.robin.magic_realm.components.quest.requirement.QuestRequirementParams;
 import com.robin.magic_realm.components.swing.RealmLogWindow;
+import com.robin.magic_realm.components.store.GuildStore;
 import com.robin.magic_realm.components.utility.*;
 import com.robin.magic_realm.components.wrapper.*;
 
@@ -377,6 +378,30 @@ public class RealmHostPanel extends JPanel {
 		}
 		logger.fine("Exiting updateGameState");
 	}
+	private void expireGuildTrainingBonus(CharacterWrapper character) {
+		String expiryAttr = character.getGameObject().getThisAttribute(Constants.GUILD_TRAINING_EXPIRES);
+		if (expiryAttr == null) return;
+		int expiryDay;
+		try { expiryDay = Integer.parseInt(expiryAttr); } catch (NumberFormatException e) { return; }
+		if (game.getDay() >= expiryDay) {
+			GuildStore guildStore = character.getCurrentGuildStore(false);
+			if (guildStore != null) {
+				guildStore.unapplyGuildTrainingBonus(null, character);
+			}
+			character.getGameObject().removeThisAttribute(Constants.GUILD_TRAINING_EXPIRES);
+			character.getGameObject().setThisAttribute(Constants.GUILD_TRAINING_IDLE_DAYS, "0");
+		}
+	}
+	private void expireGuildDisguise(CharacterWrapper character) {
+		String expiryAttr = character.getGameObject().getThisAttribute(Constants.THIEVES_GUILD_DISGUISE);
+		if (expiryAttr == null) return;
+		int expiryDay;
+		try { expiryDay = Integer.parseInt(expiryAttr); } catch (NumberFormatException e) { return; }
+		if (game.getDay() >= expiryDay) {
+			character.getGameObject().removeThisAttribute(Constants.THIEVES_GUILD_DISGUISE);
+			System.out.println("[GUILD_TEST:TG-DISGUISE-EXP] "+character.getGameObject().getName()+" Disguise expired on day "+game.getDay());
+		}
+	}
 	private void updateGameStateRecording(RealmCalendar cal) { // BIRDSONG
 		logger.fine("BIRDSONG");
 		int recordingCount = 0;
@@ -454,7 +479,7 @@ public class RealmHostPanel extends JPanel {
 					character.applyMidnight();
 					character.setGameOver(true);
 					QuestRequirementParams params = new QuestRequirementParams();
-					character.testQuestRequirements(null, params);
+					character.testQuestRequirements((JFrame) SwingUtilities.getWindowAncestor(this), params);
 					if (hostPrefs.hasPref(Constants.SR_DEDUCT_VPS) && !hostPrefs.hasPref(Constants.EXP_DEVELOPMENT_SR)) {
 						character.addPenaltyVps();
 					}
@@ -462,6 +487,8 @@ public class RealmHostPanel extends JPanel {
 				else if (current!=null && !character.isGone()) {
 					// Setup BIRDSONG
 					character.setDoRecord(true);
+					expireGuildTrainingBonus(character);
+					expireGuildDisguise(character);
 					character.setCurrentMonth(game.getMonth());
 					character.setCurrentDay(game.getDay());
 					character.setBasicPhases(cal.getBasicPhases(game.getMonth()));
@@ -1200,7 +1227,7 @@ public class RealmHostPanel extends JPanel {
 				CharacterWrapper character = new CharacterWrapper(go);
 				character.setGameOver(true);
 				QuestRequirementParams params = new QuestRequirementParams();
-				character.testQuestRequirements(null, params);
+				character.testQuestRequirements((JFrame) SwingUtilities.getWindowAncestor(this), params);
 				if (hostPrefs.hasPref(Constants.SR_DEDUCT_VPS) && !hostPrefs.hasPref(Constants.EXP_DEVELOPMENT_SR)) {
 					character.addPenaltyVps();
 				}
