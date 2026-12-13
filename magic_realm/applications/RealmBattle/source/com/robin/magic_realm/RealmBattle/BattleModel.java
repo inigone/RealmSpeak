@@ -525,7 +525,6 @@ public class BattleModel {
 	}
 	
 	public void checkForGuildHideout() {
-		if (!hostPrefs.hasPref(Constants.GUILDS_HIDEOUT)) return;
 		RealmComponent guild = null;
 		if (battleLocation.hasClearing()) {
 			guild = battleLocation.clearing.getGuild();

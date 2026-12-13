@@ -59,6 +59,7 @@ public class PhaseManager {
 		this.sheltered = sheltered;
 		this.ponyObject = ponyObject;
 	}
+	public CharacterWrapper getCharacter() { return character; }
 	public boolean hasActionsLeft() {
 		return getTotal() + freeActions.size() - character.getLostPhases() > 0;
 	}
