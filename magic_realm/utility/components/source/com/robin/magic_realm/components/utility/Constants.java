@@ -327,6 +327,36 @@ public class Constants {
 	public static final String TASK_COMPLETED = "task_completed";
 	public static final String GUILD_BENEFIT = "guild_benefit";
 	public static final String GUILD_BENEFIT_SUCESSOR = "guild_benefit_sucessor";
+	public static final String GUILD_EXTRA_ACTIONS = "_gxa_";   // phase extras from guild benefits; kept separate from EXTRA_ACTIONS so icon can distinguish guild-sourced phases from innate character phases
+	public static final String GUILD_EXTRAS_MIGRATED_V3 = "_gxm3_"; // one-time migration: restores innate level extras to EXTRA_ACTIONS and ensures GUILD_EXTRA_ACTIONS is correct
+	public static final String THIEVES_GUILD_PVP_STEAL = "thieves_guild_pvp_steal";
+	public static final String GUILD_TRAINING_BONUS = "guild_training_bonus"; // kept for save-game compat; per-guild constants below are canonical
+	public static final String GUILD_TRAINING_EXPIRES = "guild_training_expires";
+	public static final String GUILD_TRAINING_IDLE_DAYS = "guild_training_idle_days"; // accumulated idle days at guild; 2 required to earn training bonus
+	public static final String FIGHTERS_GUILD_PLEDGE   = "fighters_guild_pledge";
+	public static final String MAGIC_GUILD_PLEDGE      = "magic_guild_pledge";
+	public static final String THIEVES_GUILD_PLEDGE    = "thieves_guild_pledge";
+	public static final String FIGHTERS_GUILD_TRAINING = "fighters_guild_training";
+	public static final String MAGIC_GUILD_TRAINING    = "magic_guild_training";
+	public static final String THIEVES_GUILD_TRAINING  = "thieves_guild_training";
+	public static final String GUILD_TRAINING_DIEMOD   = "guild_training_diemod";
+	public static final String GUILD_BENEFIT_1_DIEMOD  = "guild_benefit_1_diemod";  // set only when benefit1 actually added the DRM
+	public static final String GUILD_TRAINING_ALERT    = "guild_training_alert";     // set only when training bonus actually added the ALERT action
+	public static final String GUILD_JOIN_NOTIFICATION = "_gjna_";                   // set by server on join; CharacterFrame shows dialog on the character's own client and clears it
+	public static final String GUILD_UNLOCK_LEARNED    = "guild_unlock_learned";
+	public static final String GUILD_ACTIVE_TRAINING          = "guild_active_training";   // which training the character is currently pursuing
+	public static final String GUILD_TRAINING_PLEDGE          = "pledge";
+	public static final String GUILD_TRAINING_WARHORSE        = "warhorse";
+	public static final String GUILD_TRAINING_NAMED_GATE      = "named_gate";
+	public static final String GUILD_TRAINING_HIDDEN_PATHS    = "hidden_paths";
+	public static final String GUILD_TRAINING_SECRET_PASSAGES = "secret_passages";
+	public static final String GUILD_TRAINING_UNLOCK          = "unlock";
+	public static final String GUILD_TRAINING_DISGUISE        = "disguise";
+	public static final String THIEVES_GUILD_DISGUISE         = "thieves_guild_disguise"; // stores expiry day; active = Enemy natives treated as Unfriendly for steal rolls
+	public static final String GUILD_WARHORSE_LEARNED         = "guild_warhorse_learned";
+	public static final String GUILD_NAMED_GATE_LEARNED       = "guild_named_gate_learned";
+	public static final String GUILD_PATHS_LEARNED            = "guild_paths_learned";
+	public static final String GUILD_PASSAGES_LEARNED         = "guild_passages_learned";
 	// Spoils of War needed action
 	public static final String SPOILS_ = "spoils_";
 	public static final String SPOILS_DONE = "spoils_done";						// A tag to indicate spoils processed already
@@ -1066,22 +1096,13 @@ public class Constants {
 	public static final String SR_OPT_REGROUPING = "Regrouping";
 	
 	// Guilds
-	public static final String GUILDS_QUESTS_FOR_MEMBERS_ONLY = "GuildsQuestsForMembersOnly";
-	public static final String GUILDS_JOIN_REQUIREMENT = "GuildsJoinRequirement";
-	public static final String GUILDS_LEAVING = "GuildsLeaving";
-	public static final String GUILDS_HIDEOUT = "GuildsHideout";
-	public static final String GUILDS_NO_SERVICES = "GuildsNoServices";
-	public static final String GUILDS_NO_ADVANCEMENT_SERVICE = "GuildsNoAdvancementService";
-	public static final String GUILDS_LOOSE_BENEFITS = "GuildsLooseBenefits";
-	public static final String GUILDS_BENEFITS = "GuildsBenefits";
-	public static final String GUILDS_FINAL_BENEFIT = "GuildsFinalBenefit";
-	public static final String GUILDS_START_LEVEL = "GuildsStartLevel";
-	public static final String GUILDS_MIN_LVL_0 = "GuildsMinLevel0";
-	public static final String GUILDS_MIN_LVL_1 = "GuildsMinLevel1";
-	public static final String GUILDS_MAX_LVL_3 = "GuildsMaxLevel3";
-	public static final String GUILDS_FACE_UP = "GuildsFaceUp";
-	public static final String GUILDS_DISCOVERED = "GuildsDiscovered";
-	
+
+
+
+
+
+
+
 	// Events
 	public static final String SR_EVENTS = "Events";
 	public static final String EVENT = "event";
