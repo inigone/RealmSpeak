@@ -310,9 +310,11 @@ public class CharacterTabViewWarningsManager {
 		boolean ponyDoubles = false;
 		GameObject steedObj = frame.character.getPonyGameObject();
 		if (steedObj != null) {
-			SteedChitComponent steed = (SteedChitComponent) RealmComponent.getRealmComponent(steedObj);
-			if (steed.extraMove()) nsLeft++;
-			else if (steed.doublesMove()) ponyDoubles = true;
+			RealmComponent steedRc = RealmComponent.getRealmComponent(steedObj);
+			if (steedRc instanceof SteedChitComponent steed) {
+				if (steed.extraMove()) nsLeft++;
+				else if (steed.doublesMove()) ponyDoubles = true;
+			}
 		}
 		int mountainCost = frame.character.getMountainMoveCost();
 
