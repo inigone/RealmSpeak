@@ -1480,6 +1480,18 @@ public class RealmTurnPanel extends CharacterFramePanel {
 		ActionRow.processReleasedFollowerBatch(getCharacter(), getGameHandler(), "Batch-NLF-1");
 		if (currentActionRow >= 0 && currentActionRow < actionRows.size()) {
 			actionRows.get(currentActionRow).releaseLastPhaseFollowers();
+		} else {
+			// Guide finished with no action rows (empty day — blocked, sleeping, or no actions recorded).
+			// releaseLastPhaseFollowers() is an ActionRow instance method and cannot be called here, so
+			// replicate its release logic directly: stamp and remove every follower so the Batch-NLF-End
+			// call below can process them. Without this, followers are never stamped and their turns freeze.
+			int phasesNow = getCharacter().getNumberOfPerformedActionPhasesToday();
+			DebugUtility.diag("[IPD] turnDone no-action-rows fallback: releasing followers of "
+				+ getCharacter().getGameObject().getName() + " phase=" + phasesNow);
+			for (CharacterWrapper follower : getCharacter().getActionFollowers()) {
+				follower.markReleasedFromGuide(getCharacter(), phasesNow);
+				getCharacter().removeActionFollower(follower, null, null);
+			}
 		}
 		ActionRow.processReleasedFollowerBatch(getCharacter(), getGameHandler(), "Batch-NLF-End");
 
