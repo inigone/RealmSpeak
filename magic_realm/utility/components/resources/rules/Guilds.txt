@@ -17,8 +17,7 @@ of the guild, this relationship improves as you advance through the ranks:
       3     Journeyman   Friendly             Yes               Yes
       4     Master       Ally                 Yes               Yes
 
-A character also uses the Trade action to become a Pledge of the guild, and later to access the guild Services available to
-guild members at different levels.
+A character also uses the Trade action to become a Pledge of the guild.
 
 Once a character joins a guild (at Initiate level), they cannot voluntarily leave the guild for the duration of the game. The
 character can then complete guild quests (unique to each guild) in order to attain higher ranks. Each completed guild quest
@@ -30,15 +29,15 @@ of two possible native groups*, as determined by the guild type. The same native
 At each new level achieved, a guild member will gain benefits and access to services specific to each guild, as described below.
 
 Each guild may have only a single member at Master level.  A level 3 guild member (Journeyman) may advance to level 4 (Master) only
-if there is no current guild master for that guild.  A level 4 guild member who is killed, or is demoted in the guild, or loses guild
-membership for any reason, opens the guild master position to the next level 3 member who completes a guild quest and advance them to
-become the new guild master.
+if there is no current guild master for that guild.  A level 4 guild member who is killed, or is demoted in the guild, or loses
+guild membership for any reason, opens the guild master position to the next level 3 member who completes a guild quest which will
+advance them to become the new guild master.
 
 Guild-members at their guild location are considered to be in a dwelling.  Non-guild-members are not.
 
 Level 2+ Guild-members at their guild location gain hidden status at the start of evening.
 
-In the following descriptions, TRAIN for N days means that the character must forgo all actions for N days to complete the 
+In the following descriptions, TRAIN for N days means that the character must forgo ALL actions for N days to complete the 
 required TRAINING.  When a character plays a turn of no actions during any TRAINING, the character is automatically hidden
 unless they have already been blocked prior to their turn.  To start any available TRAINING, the character must be at the
 guild and select to do no actions that day.  They may then select the TRAINING they wish to complete, if any.
@@ -48,20 +47,23 @@ guild and select to do no actions that day.  They may then select the TRAINING t
 FIGHTERS' GUILD
 
 Join Requirement (Pledge): Personally kill a Giant Bat or a Goblin without using magic.
-  Pledge Training Benefit: Gain an extra ALERT phase per turn for 2 weeks by TRAINING for 2 days at the guild.  Becoming a Pledge
-                  does not equire this; but the benefit only applies if the training days are completed.  Pledges may repeat this
-                  training any time after it expires.
+  Pledge Training Benefit: Gain an extra ALERT phase per turn for 2 weeks by TRAINING for 2 days at the guild.  Becoming
+                  a Pledge does not require this training; but the benefit only applies if the training days are completed.
+                  Pledges may repeat this training any time after it expires.
 
 Member Benefits:
 Level 1+: Gain an extra ALERT phase per turn.  (Does not expire.)
-Level 2+: Additional REST phase per turn.  Improve native relationship.
-Level 3+: Sharpness stars unaffected by armor.  Improve native relationship.
-Level 4:  Reduce any selected FIGHT chit by one effort asterisk.  Improve native relationship.
+Level 2+: Additional REST phase per turn.
+          Improve native relationship.
+Level 3+: Sharpness stars unaffected by armor.
+          Improve native relationship.
+Level 4:  Reduce any selected FIGHT chit by one effort asterisk.
+          Improve native relationship.
 
 Member Services:
 Level 2+ Service: Each REST phase at guild provides 3 REST actions.
 Level 3+ Service: Free repair of all damaged armor you own if you spend an entire day at the guild.
-Level 4 Service: TRAIN for 2 days to be able to ride a warhorse.  (You gain a random warhorse.)
+Level 4 Service:  TRAIN for 2 days to be able to ride a warhorse.  (You gain a random warhorse.)
 
 (*) Native Groups: Soldiers, Guard.
 
@@ -70,15 +72,18 @@ Level 4 Service: TRAIN for 2 days to be able to ride a warhorse.  (You gain a ra
 MAGIC USERS' GUILD
 
 Join Requirement (Pledge): Learn any new spell.
-  Pledge Training Benefit: Gain a -1 (max) Reading Runes Table DRM for 2 weeks by TRAINING for 2 days at the guild.  Becoming a
-                  Pledge does not require this; but the benefit only applies if the training days are completed.  Pledges may
-                  repeat this training any time after it expires.
+  Pledge Training Benefit: Gain a -1 (max) Reading Runes Table DRM for 2 weeks by TRAINING for 2 days at the guild.  Becoming
+                  a Pledge does not require this training; but the benefit only applies if the training days are completed.
+                  Pledges may repeat this training any time after it expires.
 
 Member Benefits:
 Level 1+: Gain a -1 (max) Reading Runes Table DRM.  (Does not expire.)
-Level 2+: Additional ENCHANT phase per turn.  Improve native relationship.
-Level 3+: Unspent Alerted magic chits do not fatigue.  Improve native relationship.
-Level 4:  Change 1 MAGIC chit to any other type.  Improve native relationship.
+Level 2+: Additional ENCHANT phase per turn.
+          Improve native relationship.
+Level 3+: Unspent Alerted magic chits do not fatigue.
+          Improve native relationship.
+Level 4:  Change 1 MAGIC chit to any other type.
+          Improve native relationship.
 
 Member Services:
 Level 2+: Cancel any one spell (if desired) during an overnight stay at the guild.
@@ -95,12 +100,12 @@ THIEVES' GUILD
          The second (Char vs Char, or CvC, STEAL) takes place in Evening, during the Action Step of combat.  Steal
          attempt DRMs apply to both types of STEAL.]
 
-[Note 2: STEAL attempts targetting ENEMY natives have a +1 DRM.]
+[Note 2: STEAL attempts targeting ENEMY natives have a +1 DRM.]
 
 Join Requirement (Pledge): Steal 1 treasure from any native HQ.
-  Pledge Training Benefit: Gain a -1 (max) Steal Attempt Table DRM for 2 weeks by TRAINING for 2 days at the guild.  Becoming a
-                           Pledge does not require this; but the benefit only applies if the training days are completed.
-                           Pledges may repeat this training any time after it expires.
+  Pledge Training Benefit: Gain a -1 (max) Steal Attempt Table DRM for 2 weeks by TRAINING for 2 days at the guild.
+                           Becoming a Pledge does not require this training; but the benefit only applies if the
+                           training days are completed.  Pledges may repeat this training any time after it expires.
 
 Member Benefits:
 Level 1+ Benefit: Gain a -1 (maximum) Steal Attempt Table DRM. (No expiration.)
@@ -116,10 +121,10 @@ Level 1+ Service: TRAIN for 2 days at the guild to assume a Disguise.  For 2 wee
                   considers you an Enemy will treat you as Unfriendly instead (for all steal-related rolls and
                   relationship checks only).  When the disguise expires, any group that was Enemy before the
                   training began reverts to Enemy.  This training is repeatable.
-Level 2+ Service: TRAIN for 2 days at the guild to learn the location of all unenchanted tile hidden paths within a 2 tile radius
-                  from the guild.
-Level 3+ Service: TRAIN for 2 days at the guild to learn the location of all unenchanted tile secret passages within a 2 tile radius
-                  from the guild.
+Level 2+ Service: TRAIN for 2 days at the guild to learn the location of all unenchanted tile hidden paths within
+                  a 2 tile radius from the guild.
+Level 3+ Service: TRAIN for 2 days at the guild to learn the location of all unenchanted tile secret passages
+                  within a 2 tile radius from the guild.
 Level 4 Service:  TRAIN for 2 days at the guild to learn how to unlock any locked treasure or treasure site.
 
 (*) Native Groups: Rogues, Murkers.
