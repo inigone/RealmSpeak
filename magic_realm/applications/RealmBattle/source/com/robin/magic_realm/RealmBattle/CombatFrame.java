@@ -2750,6 +2750,7 @@ public class CombatFrame extends JFrame {
 	private boolean isActiveSideDoneLuring() {
 		if (activeParticipant == null || allParticipants == null) return false;
 		if (!currentBattleModel.areDenizens()) return true;
+		if (denizenPanel.getComponentCount() == 0) return true; // pool exhausted, nothing left to lure
 		java.util.List<RealmComponent> denizens = currentBattleModel.getDenizenBattleGroup().getBattleParticipants();
 		for (RealmComponent p : allParticipants) {
 			boolean onActiveSide = p.equals(activeParticipant) ||
