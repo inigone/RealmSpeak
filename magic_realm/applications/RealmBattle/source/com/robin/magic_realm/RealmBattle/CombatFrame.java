@@ -1527,24 +1527,28 @@ public class CombatFrame extends JFrame {
 		final int LOCK_MAX_W = 70;
 		Font smallFont = new Font(Font.SANS_SERIF, Font.PLAIN, 8);
 		Color lockYellow = new Color(0xFFFF99);
-		lockLure     = new JCheckBox("Lure");     lockLure.setFont(smallFont);     lockLure.setBackground(lockYellow); lockLure.setOpaque(true);
+		lockLure     = new JCheckBox("Luring");     lockLure.setFont(smallFont);     lockLure.setBackground(lockYellow); lockLure.setOpaque(true);
 		lockDeploy   = new JCheckBox("Deploy");   lockDeploy.setFont(smallFont);   lockDeploy.setBackground(lockYellow); lockDeploy.setOpaque(true);
 		lockActions  = new JCheckBox("Actions");  lockActions.setFont(smallFont);  lockActions.setBackground(lockYellow); lockActions.setOpaque(true);
 		lockAssign   = new JCheckBox("Assign");   lockAssign.setFont(smallFont);   lockAssign.setBackground(lockYellow); lockAssign.setOpaque(true);
 		lockPosition = new JCheckBox("Position"); lockPosition.setFont(smallFont); lockPosition.setBackground(lockYellow); lockPosition.setOpaque(true);
 		JLabel lockHeader = new JLabel("<html><div style='text-align:center'>Always<br>Disable<br>For:</div></html>", SwingConstants.CENTER);
 		lockHeader.setFont(smallFont);
-		String lockTip = "<html>Next stays disabled until unchecked<br>or all active battle sheets have been clicked on.</html>";
+		String enableNextTip = "<html>When this is enabled, the Next button is disabled as a safety.<br>"
+			+ "To enable the Next button, either visit all the active elements<br>"
+			+ "you control to show you have considered them, or you can just click this button.</html>";
+		String lockAreaTip = "<html>Select the Combat Sequence Steps you always wish to<br>"
+			+ "disable the Next button for at step start.</html>";
 		// GridLayout(0,1): every row fills the full panel width — no BoxLayout alignment fighting
 		lockNextPanel = new JPanel(new GridLayout(0, 1));
 		lockNextPanel.setBackground(lockYellow);
 		lockNextPanel.setOpaque(true);
 		lockNextPanel.setBorder(BorderFactory.createLineBorder(Color.GRAY));
-		lockNextPanel.setToolTipText(lockTip);
-		lockHeader.setToolTipText(lockTip);
+		lockNextPanel.setToolTipText(lockAreaTip);
+		lockHeader.setToolTipText(lockAreaTip);
 		lockNextPanel.add(lockHeader);
 		for (JCheckBox cb : new JCheckBox[]{lockLure, lockDeploy, lockActions, lockAssign, lockPosition}) {
-			cb.setToolTipText(lockTip);
+			cb.setToolTipText(lockAreaTip);
 			lockNextPanel.add(cb);
 		}
 
@@ -1552,6 +1556,7 @@ public class CombatFrame extends JFrame {
 		enableNextButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
 		enableNextButton.setBackground(Color.WHITE);
 		enableNextButton.setOpaque(true);
+		enableNextButton.setToolTipText(enableNextTip);
 		enableNextButton.addActionListener(ev -> {
 			// logic wired later
 		});
