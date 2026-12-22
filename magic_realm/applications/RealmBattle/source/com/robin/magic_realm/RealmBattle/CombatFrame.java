@@ -2265,10 +2265,7 @@ public class CombatFrame extends JFrame {
 			roundLabel.setForeground(interactiveFrame ? Color.white : Color.blue);
 			roundLabel.setBackground(interactiveFrame ? Color.red   : Color.yellow);
 		}
-		if (enableNextButton != null) {
-			boolean lockActive = interactiveFrame && nextLockedByStepDisable;
-			enableNextButton.setEnabled(lockActive);
-			enableNextButton.setBackground(lockActive ? Color.orange : Color.white);
+		if (lockLure != null) {
 			lockLure.setEnabled(interactiveFrame);
 			lockDeploy.setEnabled(interactiveFrame);
 			lockActions.setEnabled(interactiveFrame);
@@ -2417,6 +2414,12 @@ public class CombatFrame extends JFrame {
 				}
 			}
 		}
+		// Step-specific auto-unlock: clear the lock when the step has nothing left to do
+		if (nextLockedByStepDisable && interactiveFrame) {
+			if (actionState == Constants.COMBAT_LURE && (!areDenizensToLure() || isActiveSideDoneLuring())) {
+				nextLockedByStepDisable = false;
+			}
+		}
 		// Step-disable safety lock: override all prior enable decisions
 		if (nextLockedByStepDisable && interactiveFrame) {
 			nextButton.setEnabled(false);
@@ -2432,7 +2435,12 @@ public class CombatFrame extends JFrame {
 		if (!endButton.isEnabled()) {
 			lockNextButton.setVisible(false);
 		}
-		
+		// Enable Next reflects the FINAL Next state: active only while Next is locked, disabled whenever Next is enabled
+		if (enableNextButton != null) {
+			boolean locked = interactiveFrame && nextLockedByStepDisable;
+			enableNextButton.setEnabled(locked);
+			enableNextButton.setBackground(locked ? Color.orange : Color.white);
+		}
 		if (interactiveFrame) makeDefault(nextButton);
 	}
 	private boolean okayToContinue() {
@@ -2738,6 +2746,21 @@ public class CombatFrame extends JFrame {
 	}
 	public boolean areDenizensToLure() {
 		return denizenPanel.getComponentCount()>0 || !findCharactersWithDenizenAttackers().isEmpty();
+	}
+	private boolean isActiveSideDoneLuring() {
+		if (activeParticipant == null || allParticipants == null) return false;
+		if (!currentBattleModel.areDenizens()) return true;
+		java.util.List<RealmComponent> denizens = currentBattleModel.getDenizenBattleGroup().getBattleParticipants();
+		for (RealmComponent p : allParticipants) {
+			boolean onActiveSide = p.equals(activeParticipant) ||
+				(p.getOwner() != null && p.getOwner().equals(activeParticipant));
+			if (!onActiveSide) continue;
+			boolean hasAttacker = denizens.stream()
+				.filter(d -> !(d.isMonster() && ((MonsterChitComponent)d).isPinningOpponent()))
+				.anyMatch(d -> d.targeting(p));
+			if (!hasAttacker) return false;
+		}
+		return true;
 	}
 	public int selectedDenizenCount() {
 		return denizenPanel.getSelectedComponents().size();
