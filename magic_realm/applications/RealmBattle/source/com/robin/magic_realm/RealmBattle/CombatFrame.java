@@ -473,16 +473,17 @@ public class CombatFrame extends JFrame {
 				return ret;
 			}
 		});
-		// Interleave: each char followed immediately by their hirelings, then unowned denizens.
+		// Unowned denizens (monsters defending, etc.) go first, just below the Summary row.
+		for (RealmComponent other : everyoneElse) {
+			if (other.getOwner() == null) allParticipants.add(other);
+		}
+		// Then each char followed immediately by their hirelings, in combat play order.
 		for (RealmComponent ch : chars) {
 			allParticipants.add(ch);
 			for (RealmComponent hire : everyoneElse) {
 				RealmComponent owner = hire.getOwner();
 				if (owner != null && owner.equals(ch)) allParticipants.add(hire);
 			}
-		}
-		for (RealmComponent other : everyoneElse) {
-			if (other.getOwner() == null) allParticipants.add(other);
 		}
 
 		participantHasHotspots = new boolean[allParticipants.size()];
