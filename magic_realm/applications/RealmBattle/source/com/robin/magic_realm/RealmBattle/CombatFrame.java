@@ -73,6 +73,7 @@ public class CombatFrame extends JFrame {
 	private JWindow chitPopup;
 	private JLabel chitPopupLabel;
 	private final java.util.Set<RealmComponent> processedParticipants = new java.util.HashSet<>();
+	private boolean nextLockedByStepDisable = false;
 	private Box controlPanel;
 	private JPanel lockNextPanel;
 	private JCheckBox lockLure;
@@ -617,6 +618,8 @@ public class CombatFrame extends JFrame {
 			}
 			else {
 				actionState = firstState.intValue();
+				processedParticipants.clear();
+				nextLockedByStepDisable = isStepLockChecked();
 				updateStateLights();
 				GameClient _dbgClient = GameClient.GetMostRecentClient();
 				System.err.println("[COMBAT-DBG] updateFrame: actionState=" + actionState + " (" + getActionName() + ") client=" + (_dbgClient != null ? _dbgClient.getClientName() : "null"));
@@ -782,6 +785,16 @@ public class CombatFrame extends JFrame {
 										processedParticipants.remove(clicked);
 									} else {
 										processedParticipants.add(clicked);
+									}
+									// Auto-unlock Next when all of activeParticipant's sheets are processed
+									if (nextLockedByStepDisable) {
+										boolean allDone = allParticipants.stream()
+											.filter(p -> p.equals(activeParticipant) || (p.getOwner() != null && p.getOwner().equals(activeParticipant)))
+											.allMatch(processedParticipants::contains);
+										if (allDone) {
+											nextLockedByStepDisable = false;
+											updateControls();
+										}
 									}
 									participantTable.repaint();
 								}
@@ -1558,7 +1571,8 @@ public class CombatFrame extends JFrame {
 		enableNextButton.setOpaque(true);
 		enableNextButton.setToolTipText(enableNextTip);
 		enableNextButton.addActionListener(ev -> {
-			// logic wired later
+			nextLockedByStepDisable = false;
+			updateControls();
 		});
 
 		// State Lights
@@ -2157,10 +2171,22 @@ public class CombatFrame extends JFrame {
 		}
 		return false;
 	}
+	private boolean isStepLockChecked() {
+		if (lockLure == null) return false;
+		switch (actionState) {
+			case Constants.COMBAT_LURE:        return lockLure.isSelected();
+			case Constants.COMBAT_DEPLOY:      return lockDeploy.isSelected();
+			case Constants.COMBAT_ACTIONS:     return lockActions.isSelected();
+			case Constants.COMBAT_ASSIGN:      return lockAssign.isSelected();
+			case Constants.COMBAT_POSITIONING: return lockPosition.isSelected();
+			default: return false;
+		}
+	}
+
 	protected void updateControls() {
 		nextButton.setEnabled(interactiveFrame);
 		if (enableNextButton != null) {
-			enableNextButton.setEnabled(interactiveFrame);
+			enableNextButton.setEnabled(interactiveFrame && nextLockedByStepDisable);
 			lockLure.setEnabled(interactiveFrame);
 			lockDeploy.setEnabled(interactiveFrame);
 			lockActions.setEnabled(interactiveFrame);
@@ -2308,6 +2334,10 @@ public class CombatFrame extends JFrame {
 					raiseDeadButton.setEnabled(false);
 				}
 			}
+		}
+		// Step-disable safety lock: override all prior enable decisions
+		if (nextLockedByStepDisable && interactiveFrame) {
+			nextButton.setEnabled(false);
 		}
 		nextButton.setFlashing(false);
 		endButton.setFlashing(false);
