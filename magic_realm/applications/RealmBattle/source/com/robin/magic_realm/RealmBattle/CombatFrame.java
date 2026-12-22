@@ -82,6 +82,10 @@ public class CombatFrame extends JFrame {
 	private JCheckBox lockAssign;
 	private JCheckBox lockPosition;
 	private JButton enableNextButton;
+	private JLabel lockCharIconLabel;
+	private static final int LOCK_MAX_W = 70;
+	private static final java.util.Map<String,String> charDisableNextSettings = new java.util.HashMap<>();
+	private boolean loadingStepLockSettings = false;
 
 	private JToolBar gameControlsToolbar;
 	private JPanel gameControlsDock;
@@ -619,7 +623,6 @@ public class CombatFrame extends JFrame {
 			else {
 				actionState = firstState.intValue();
 				processedParticipants.clear();
-				nextLockedByStepDisable = isStepLockChecked();
 				updateStateLights();
 				GameClient _dbgClient = GameClient.GetMostRecentClient();
 				System.err.println("[COMBAT-DBG] updateFrame: actionState=" + actionState + " (" + getActionName() + ") client=" + (_dbgClient != null ? _dbgClient.getClientName() : "null"));
@@ -636,6 +639,7 @@ public class CombatFrame extends JFrame {
 				ArrayList<CharacterWrapper> characterList = lists.getList(firstState);
 				activeCharacter = characterList.iterator().next();
 				activeParticipant = RealmComponent.getRealmComponent(activeCharacter.getGameObject());
+				loadStepLockSettings(activeCharacter);
 				activeCharacterIsHere = currentBattleModel.getBattleGroup(activeParticipant).getCharacterInBattle()!=null;
 				activeCharacterIsTransmorphed = activeCharacter.getTransmorph()!=null;
 				
@@ -1537,10 +1541,9 @@ public class CombatFrame extends JFrame {
 		getContentPane().setLayout(new BorderLayout());
 
 		// "Disable Next" checkboxes — built once; lives just below sequence lights in stateLightPanel
-		final int LOCK_MAX_W = 70;
 		Font smallFont = new Font(Font.SANS_SERIF, Font.PLAIN, 8);
 		Color lockYellow = new Color(0xFFFF99);
-		lockLure     = new JCheckBox("Luring");     lockLure.setFont(smallFont);     lockLure.setBackground(lockYellow); lockLure.setOpaque(true);
+		lockLure     = new JCheckBox("Luring");   lockLure.setFont(smallFont);     lockLure.setBackground(lockYellow);   lockLure.setOpaque(true);
 		lockDeploy   = new JCheckBox("Deploy");   lockDeploy.setFont(smallFont);   lockDeploy.setBackground(lockYellow); lockDeploy.setOpaque(true);
 		lockActions  = new JCheckBox("Actions");  lockActions.setFont(smallFont);  lockActions.setBackground(lockYellow); lockActions.setOpaque(true);
 		lockAssign   = new JCheckBox("Assign");   lockAssign.setFont(smallFont);   lockAssign.setBackground(lockYellow); lockAssign.setOpaque(true);
@@ -1552,18 +1555,56 @@ public class CombatFrame extends JFrame {
 			+ "you control to show you have considered them, or you can just click this button.</html>";
 		String lockAreaTip = "<html>Select the Combat Sequence Steps you always wish to<br>"
 			+ "disable the Next button for at step start.</html>";
-		// GridLayout(0,1): every row fills the full panel width — no BoxLayout alignment fighting
-		lockNextPanel = new JPanel(new GridLayout(0, 1));
+
+		// Icon label: shows the active character's chit at the top of the yellow area.
+		// Fixed 60px height; icon is scaled to fit when activeParticipant changes.
+		lockCharIconLabel = new JLabel();
+		lockCharIconLabel.setBackground(lockYellow);
+		lockCharIconLabel.setOpaque(true);
+		lockCharIconLabel.setHorizontalAlignment(SwingConstants.CENTER);
+		lockCharIconLabel.setToolTipText(lockAreaTip);
+		Dimension iconRowDim = new Dimension(LOCK_MAX_W - 2, 32);
+		lockCharIconLabel.setPreferredSize(iconRowDim);
+		lockCharIconLabel.setMaximumSize(iconRowDim);
+		lockCharIconLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+		// Inner pane: GridLayout keeps every checkbox at full panel width
+		JPanel innerCheckboxPanel = new JPanel(new GridLayout(0, 1));
+		innerCheckboxPanel.setBackground(lockYellow);
+		innerCheckboxPanel.setOpaque(true);
+		lockHeader.setToolTipText(lockAreaTip);
+		innerCheckboxPanel.add(lockHeader);
+		ItemListener stepLockListener = e -> {
+			if (loadingStepLockSettings || activeCharacter == null) return;
+			java.util.List<String> selected = new java.util.ArrayList<>();
+			if (lockLure.isSelected())     selected.add("lure");
+			if (lockDeploy.isSelected())   selected.add("deploy");
+			if (lockActions.isSelected())  selected.add("actions");
+			if (lockAssign.isSelected())   selected.add("assign");
+			if (lockPosition.isSelected()) selected.add("position");
+			charDisableNextSettings.put(activeCharacter.getCharacterName(), String.join(",", selected));
+			nextLockedByStepDisable = isStepLockChecked();
+			updateControls();
+		};
+		for (JCheckBox cb : new JCheckBox[]{lockLure, lockDeploy, lockActions, lockAssign, lockPosition}) {
+			cb.setToolTipText(lockAreaTip);
+			cb.addItemListener(stepLockListener);
+			innerCheckboxPanel.add(cb);
+		}
+		int innerH = innerCheckboxPanel.getPreferredSize().height;
+		Dimension innerDim = new Dimension(LOCK_MAX_W - 2, innerH);
+		innerCheckboxPanel.setPreferredSize(innerDim);
+		innerCheckboxPanel.setMaximumSize(innerDim);
+		innerCheckboxPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+		lockNextPanel = new JPanel();
+		lockNextPanel.setLayout(new BoxLayout(lockNextPanel, BoxLayout.Y_AXIS));
 		lockNextPanel.setBackground(lockYellow);
 		lockNextPanel.setOpaque(true);
 		lockNextPanel.setBorder(BorderFactory.createLineBorder(Color.GRAY));
 		lockNextPanel.setToolTipText(lockAreaTip);
-		lockHeader.setToolTipText(lockAreaTip);
-		lockNextPanel.add(lockHeader);
-		for (JCheckBox cb : new JCheckBox[]{lockLure, lockDeploy, lockActions, lockAssign, lockPosition}) {
-			cb.setToolTipText(lockAreaTip);
-			lockNextPanel.add(cb);
-		}
+		lockNextPanel.add(lockCharIconLabel);
+		lockNextPanel.add(innerCheckboxPanel);
 
 		enableNextButton = new JButton("<html><center>Enable<br>Next</center></html>");
 		enableNextButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
@@ -2171,6 +2212,42 @@ public class CombatFrame extends JFrame {
 		}
 		return false;
 	}
+	private void loadStepLockSettings(CharacterWrapper character) {
+		if (lockLure == null) return;
+		loadingStepLockSettings = true;
+		try {
+			lockLure.setSelected(false);
+			lockDeploy.setSelected(false);
+			lockActions.setSelected(false);
+			lockAssign.setSelected(false);
+			lockPosition.setSelected(false);
+			if (character != null) {
+				String val = charDisableNextSettings.getOrDefault(character.getCharacterName(), "");
+				if (!val.isEmpty()) {
+					java.util.Set<String> steps = new java.util.HashSet<>(java.util.Arrays.asList(val.split(",")));
+					lockLure.setSelected(steps.contains("lure"));
+					lockDeploy.setSelected(steps.contains("deploy"));
+					lockActions.setSelected(steps.contains("actions"));
+					lockAssign.setSelected(steps.contains("assign"));
+					lockPosition.setSelected(steps.contains("position"));
+				}
+			}
+			if (lockCharIconLabel != null) {
+				ImageIcon fullIcon = (activeParticipant != null) ? activeParticipant.getIcon() : null;
+				if (fullIcon != null) {
+					int sz = 28;
+					Image scaled = fullIcon.getImage().getScaledInstance(sz, sz, java.awt.Image.SCALE_SMOOTH);
+					lockCharIconLabel.setIcon(new ImageIcon(scaled));
+				} else {
+					lockCharIconLabel.setIcon(null);
+				}
+			}
+		} finally {
+			loadingStepLockSettings = false;
+		}
+		nextLockedByStepDisable = isStepLockChecked();
+	}
+
 	private boolean isStepLockChecked() {
 		if (lockLure == null) return false;
 		switch (actionState) {
@@ -2185,8 +2262,14 @@ public class CombatFrame extends JFrame {
 
 	protected void updateControls() {
 		nextButton.setEnabled(interactiveFrame);
+		if (roundLabel != null) {
+			roundLabel.setForeground(interactiveFrame ? Color.white : Color.blue);
+			roundLabel.setBackground(interactiveFrame ? Color.red   : Color.yellow);
+		}
 		if (enableNextButton != null) {
-			enableNextButton.setEnabled(interactiveFrame && nextLockedByStepDisable);
+			boolean lockActive = interactiveFrame && nextLockedByStepDisable;
+			enableNextButton.setEnabled(lockActive);
+			enableNextButton.setBackground(lockActive ? Color.orange : Color.white);
 			lockLure.setEnabled(interactiveFrame);
 			lockDeploy.setEnabled(interactiveFrame);
 			lockActions.setEnabled(interactiveFrame);
