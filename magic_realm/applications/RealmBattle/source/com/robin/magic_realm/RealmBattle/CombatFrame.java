@@ -70,7 +70,17 @@ public class CombatFrame extends JFrame {
 	private JLabel instructionLabel;
 	
 	private JPanel sidePanel;
+	private JWindow chitPopup;
+	private JLabel chitPopupLabel;
+	private final java.util.Set<RealmComponent> processedParticipants = new java.util.HashSet<>();
 	private Box controlPanel;
+	private JPanel lockNextPanel;
+	private JCheckBox lockLure;
+	private JCheckBox lockDeploy;
+	private JCheckBox lockActions;
+	private JCheckBox lockAssign;
+	private JCheckBox lockPosition;
+	private JButton enableNextButton;
 
 	private JToolBar gameControlsToolbar;
 	private JPanel gameControlsDock;
@@ -135,6 +145,15 @@ public class CombatFrame extends JFrame {
 	private FileManager exportFileManager;
 	
 	private JLabel[] stateLight;
+	/** BATTLE_WINDOW_CHAR_COLOR_LIST — one color per character, shared with their hirelings. */
+	private static final Color[] BATTLE_CHAR_COLORS = {
+		new Color(0xFF9933), // Coral Orange
+		new Color(0xBB88FF), // Lavender
+		new Color(0x33CCCC), // Aqua
+		new Color(0xFF66BB), // Hot Pink
+		new Color(0xCCAA55), // Tan/Khaki
+		new Color(0x8899FF), // Periwinkle
+	};
 	private static final String[] STATELIGHT_NAME = {
 		"prebattle",
 		"luring",
@@ -382,6 +401,7 @@ public class CombatFrame extends JFrame {
 	private void reset() {
 		denizenPanel.removeAll();
 		allParticipants.clear();
+		processedParticipants.clear();
 		combatSheetPanel.removeAll();
 
 		treacheryOption = null;
@@ -448,8 +468,17 @@ public class CombatFrame extends JFrame {
 				return ret;
 			}
 		});
-		allParticipants.addAll(chars);
-		allParticipants.addAll(everyoneElse);
+		// Interleave: each char followed immediately by their hirelings, then unowned denizens.
+		for (RealmComponent ch : chars) {
+			allParticipants.add(ch);
+			for (RealmComponent hire : everyoneElse) {
+				RealmComponent owner = hire.getOwner();
+				if (owner != null && owner.equals(ch)) allParticipants.add(hire);
+			}
+		}
+		for (RealmComponent other : everyoneElse) {
+			if (other.getOwner() == null) allParticipants.add(other);
+		}
 
 		participantHasHotspots = new boolean[allParticipants.size()];
 		updateHotspotIndicators();
@@ -504,6 +533,22 @@ public class CombatFrame extends JFrame {
 		}
 		participantTable.revalidate();
 		participantTable.repaint();
+	}
+	private Color getParticipantRowColor(int row) {
+		if (row == 0 || allParticipants == null) return null;
+		int pRow = row - 1;
+		if (pRow >= allParticipants.size()) return null;
+		RealmComponent participant = allParticipants.get(pRow);
+		RealmComponent root = participant.isCharacter() ? participant : participant.getOwner();
+		if (root == null) return null;
+		int colorIdx = 0;
+		for (RealmComponent rc : allParticipants) {
+			if (rc.isCharacter()) {
+				if (rc.equals(root)) return BATTLE_CHAR_COLORS[colorIdx % BATTLE_CHAR_COLORS.length];
+				colorIdx++;
+			}
+		}
+		return null;
 	}
 	private void updateStateLights() {
 		for (int i=0;i<STATELIGHT_NAME.length;i++) {
@@ -634,7 +679,38 @@ public class CombatFrame extends JFrame {
 			// Character Table and controls
 			if (participantTableModel == null) {
 					participantTableModel = new BattleParticipantTableModel(this);
-					participantTable = new JTable(participantTableModel);
+					participantTable = new JTable(participantTableModel) {
+						@Override
+						public Component prepareRenderer(javax.swing.table.TableCellRenderer renderer, int row, int column) {
+							Component c = super.prepareRenderer(renderer, row, column);
+							Color charColor = getParticipantRowColor(row);
+							boolean processed = row > 0 && allParticipants != null
+								&& row - 1 < allParticipants.size()
+								&& processedParticipants.contains(allParticipants.get(row - 1));
+							if (!isRowSelected(row)) {
+								if (processed && charColor != null) {
+									c.setBackground(getBackground());
+									if (c instanceof javax.swing.JComponent) {
+										int lastCol = getColumnCount() - 1;
+										int left  = (column == 0)       ? 5 : 0;
+										int right = (column == lastCol) ? 5 : 0;
+										((javax.swing.JComponent)c).setBorder(
+											new javax.swing.border.MatteBorder(5, left, 5, right, charColor));
+									}
+								} else {
+									c.setBackground(charColor != null ? charColor : getBackground());
+									if (c instanceof javax.swing.JComponent) ((javax.swing.JComponent)c).setBorder(null);
+								}
+							} else if (charColor != null && c instanceof javax.swing.JComponent) {
+								int lastCol = getColumnCount() - 1;
+								int left  = (column == 0)       ? 5 : 0;
+								int right = (column == lastCol) ? 5 : 0;
+								((javax.swing.JComponent)c).setBorder(
+									new javax.swing.border.MatteBorder(5, left, 5, right, charColor));
+							}
+							return c;
+						}
+					};
 					participantTable.setRowHeight(PARTICIPANT_ROW_HEIGHT);
 					participantTable.getColumnModel().getColumn(0).setMaxWidth(30);
 					participantTable.getColumnModel().getColumn(1).setMaxWidth(30);
@@ -644,6 +720,72 @@ public class CombatFrame extends JFrame {
 					participantTable.getSelectionModel().addListSelectionListener(new ListSelectionListener() {
 						public void valueChanged(ListSelectionEvent ev) {
 							updateSelection();
+						}
+					});
+					chitPopup = new JWindow();
+					chitPopup.setFocusableWindowState(false);
+					chitPopupLabel = new JLabel();
+					chitPopup.getContentPane().add(chitPopupLabel);
+					participantTable.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+						public void mouseMoved(java.awt.event.MouseEvent e) {
+							int row = participantTable.rowAtPoint(e.getPoint());
+							int col = participantTable.columnAtPoint(e.getPoint());
+							RealmComponent rc = (row > 0 && allParticipants != null && row - 1 < allParticipants.size())
+								? allParticipants.get(row - 1) : null;
+							boolean isChitCol = col > 0 && participantTableModel.getColumnClass(col) == ImageIcon.class;
+							if (rc != null && isChitCol) {
+								// Show the full-size icon(s) of the chit(s) actually displayed in the hovered cell.
+								// col1 = owner icon (for hirelings) or participant icon (for chars)
+								// col2 = participant medium icon  → participant's full icon
+								// col4 = attacker icon(s) → one or more attackers' full icons
+								ImageIcon icon = null;
+								if (col == 1) {
+									RealmComponent chitToShow = (rc.getOwner() != null) ? rc.getOwner() : rc;
+									icon = chitToShow.getIcon();
+								} else if (col == 4) {
+									CombatWrapper attackCombat = new CombatWrapper(rc.getGameObject());
+									java.util.List<RealmComponent> atk = attackCombat.getAttackersAsComponents();
+									if (atk.size() == 1) {
+										icon = atk.get(0).getIcon();
+									} else if (atk.size() > 1) {
+										IconGroup group = new IconGroup(IconGroup.HORIZONTAL, 1, 0, 0);
+										for (RealmComponent a : atk) group.addIcon(a.getIcon());
+										icon = group;
+									}
+								} else {
+									icon = rc.getIcon();
+								}
+								if (icon == null) { chitPopup.setVisible(false); return; }
+								chitPopupLabel.setIcon(icon);
+								chitPopup.pack();
+								java.awt.Point screen = e.getLocationOnScreen();
+								chitPopup.setLocation(screen.x - chitPopup.getWidth() - 8,
+												  screen.y - chitPopup.getHeight() - 8);
+								chitPopup.setVisible(true);
+							} else {
+								chitPopup.setVisible(false);
+							}
+						}
+					});
+					participantTable.addMouseListener(new java.awt.event.MouseAdapter() {
+						public void mouseExited(java.awt.event.MouseEvent e) {
+							chitPopup.setVisible(false);
+						}
+						public void mouseReleased(java.awt.event.MouseEvent e) {
+							if (!interactiveFrame) return;
+							int row = participantTable.rowAtPoint(e.getPoint());
+							if (row > 0 && allParticipants != null && row - 1 < allParticipants.size()) {
+								RealmComponent clicked = allParticipants.get(row - 1);
+								RealmComponent root = clicked.isCharacter() ? clicked : clicked.getOwner();
+								if (root != null && root.equals(activeParticipant)) {
+									if (processedParticipants.contains(clicked)) {
+										processedParticipants.remove(clicked);
+									} else {
+										processedParticipants.add(clicked);
+									}
+									participantTable.repaint();
+								}
+							}
 						}
 					});
 				
@@ -1175,7 +1317,6 @@ public class CombatFrame extends JFrame {
 		list.add(getRefreshDisplayButton());
 		list.add(gameControlsDock);
 
-
 		if (interactiveFrame) {
 			list.add(getShowPanel());
 
@@ -1382,15 +1523,76 @@ public class CombatFrame extends JFrame {
 	private void initComponents() {
 		getContentPane().setLayout(new BorderLayout());
 
+		// "Disable Next" checkboxes — built once; lives just below sequence lights in stateLightPanel
+		final int LOCK_MAX_W = 70;
+		Font smallFont = new Font(Font.SANS_SERIF, Font.PLAIN, 8);
+		Color lockYellow = new Color(0xFFFF99);
+		lockLure     = new JCheckBox("Lure");     lockLure.setFont(smallFont);     lockLure.setBackground(lockYellow); lockLure.setOpaque(true);
+		lockDeploy   = new JCheckBox("Deploy");   lockDeploy.setFont(smallFont);   lockDeploy.setBackground(lockYellow); lockDeploy.setOpaque(true);
+		lockActions  = new JCheckBox("Actions");  lockActions.setFont(smallFont);  lockActions.setBackground(lockYellow); lockActions.setOpaque(true);
+		lockAssign   = new JCheckBox("Assign");   lockAssign.setFont(smallFont);   lockAssign.setBackground(lockYellow); lockAssign.setOpaque(true);
+		lockPosition = new JCheckBox("Position"); lockPosition.setFont(smallFont); lockPosition.setBackground(lockYellow); lockPosition.setOpaque(true);
+		JLabel lockHeader = new JLabel("<html><div style='text-align:center'>Always<br>Disable<br>For:</div></html>", SwingConstants.CENTER);
+		lockHeader.setFont(smallFont);
+		String lockTip = "<html>Next stays disabled until unchecked<br>or all active battle sheets have been clicked on.</html>";
+		// GridLayout(0,1): every row fills the full panel width — no BoxLayout alignment fighting
+		lockNextPanel = new JPanel(new GridLayout(0, 1));
+		lockNextPanel.setBackground(lockYellow);
+		lockNextPanel.setOpaque(true);
+		lockNextPanel.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+		lockNextPanel.setToolTipText(lockTip);
+		lockHeader.setToolTipText(lockTip);
+		lockNextPanel.add(lockHeader);
+		for (JCheckBox cb : new JCheckBox[]{lockLure, lockDeploy, lockActions, lockAssign, lockPosition}) {
+			cb.setToolTipText(lockTip);
+			lockNextPanel.add(cb);
+		}
+
+		enableNextButton = new JButton("<html><center>Enable<br>Next</center></html>");
+		enableNextButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+		enableNextButton.setBackground(Color.WHITE);
+		enableNextButton.setOpaque(true);
+		enableNextButton.addActionListener(ev -> {
+			// logic wired later
+		});
+
 		// State Lights
-		Box stateLightPanel = Box.createVerticalBox();
+		Box lightsBox = Box.createVerticalBox();
 		stateLight = new JLabel[STATELIGHT_NAME.length];
 		for (int i=0;i<STATELIGHT_NAME.length;i++) {
 			stateLight[i] = new JLabel(ImageCache.getIcon("combat/buttons/"+STATELIGHT_NAME[i]+"0"));
-			stateLightPanel.add(stateLight[i]);
+			lightsBox.add(stateLight[i]);
 		}
+
+		// Every child gets explicit preferred+max pinned to LOCK_MAX_W wide.
+		// BoxLayout Y uses max-width when stretching — consistent LEFT_ALIGNMENT prevents drift.
+		int lightsH = lightsBox.getPreferredSize().height;
+		lightsBox.setPreferredSize(new Dimension(LOCK_MAX_W, lightsH));
+		lightsBox.setMaximumSize(new Dimension(LOCK_MAX_W, lightsH));
+		lightsBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+		Dimension btnDim = new Dimension(LOCK_MAX_W, 40);
+		enableNextButton.setPreferredSize(btnDim);
+		enableNextButton.setMaximumSize(btnDim);
+		enableNextButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+		int lockH = lockNextPanel.getPreferredSize().height;
+		Dimension lockDim = new Dimension(LOCK_MAX_W, lockH);
+		lockNextPanel.setPreferredSize(lockDim);
+		lockNextPanel.setMaximumSize(lockDim);
+		lockNextPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+		JPanel stateLightPanel = new JPanel() {
+			@Override public Dimension getPreferredSize() { return new Dimension(LOCK_MAX_W, super.getPreferredSize().height); }
+			@Override public Dimension getMaximumSize()   { return new Dimension(LOCK_MAX_W, super.getMaximumSize().height); }
+		};
+		stateLightPanel.setLayout(new BoxLayout(stateLightPanel, BoxLayout.Y_AXIS));
+		stateLightPanel.add(lightsBox);
+		stateLightPanel.add(Box.createVerticalStrut(5));
+		stateLightPanel.add(enableNextButton);
+		stateLightPanel.add(Box.createVerticalStrut(5));
+		stateLightPanel.add(lockNextPanel);
 		stateLightPanel.add(Box.createVerticalGlue());
-		getContentPane().add(stateLightPanel,"West");
 
 		JPanel superPanel = new JPanel(new BorderLayout());
 		
@@ -1512,7 +1714,10 @@ public class CombatFrame extends JFrame {
 
 		getContentPane().add(superPanel,"Center");
 
-		getContentPane().add(sidePanel,"East");
+		JPanel eastWrapper = new JPanel(new BorderLayout());
+		eastWrapper.add(sidePanel,"Center");
+		eastWrapper.add(stateLightPanel,"East");
+		getContentPane().add(eastWrapper,"East");
 
 		// A real JToolBar, same pattern as CharacterActionPanel's action button row: draggable out
 		// into its own floating window and back again using Swing's native toolbar docking, rather
@@ -1949,6 +2154,14 @@ public class CombatFrame extends JFrame {
 	}
 	protected void updateControls() {
 		nextButton.setEnabled(interactiveFrame);
+		if (enableNextButton != null) {
+			enableNextButton.setEnabled(interactiveFrame);
+			lockLure.setEnabled(interactiveFrame);
+			lockDeploy.setEnabled(interactiveFrame);
+			lockActions.setEnabled(interactiveFrame);
+			lockAssign.setEnabled(interactiveFrame);
+			lockPosition.setEnabled(interactiveFrame);
+		}
 		textButton.setEnabled(true);
 		if (exportButton!=null) exportButton.setEnabled(isGameHost);
 		if (activeParticipant!=null) {
