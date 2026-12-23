@@ -61,6 +61,7 @@ public class CombatFrame extends JFrame {
 	private JScrollPane denizenScroll;
 	
 	private ArrayList<RealmComponent> allParticipants;
+	private final java.util.Map<String,Integer> charColorIndex = new java.util.HashMap<>();
 	private boolean[] participantHasHotspots;
 	public JTable participantTable;
 	private BattleParticipantTableModel participantTableModel;
@@ -486,6 +487,7 @@ public class CombatFrame extends JFrame {
 			}
 		}
 
+		updateCharColorAssignments();
 		participantHasHotspots = new boolean[allParticipants.size()];
 		updateHotspotIndicators();
 
@@ -547,14 +549,28 @@ public class CombatFrame extends JFrame {
 		RealmComponent participant = allParticipants.get(pRow);
 		RealmComponent root = participant.isCharacter() ? participant : participant.getOwner();
 		if (root == null) return null;
-		int colorIdx = 0;
+		Integer idx = charColorIndex.get(root.getGameObject().getName());
+		return idx != null ? BATTLE_CHAR_COLORS[idx % BATTLE_CHAR_COLORS.length] : null;
+	}
+	/** Maintains charColorIndex: frees slots from dead chars, assigns smallest free slot to new ones. */
+	private void updateCharColorAssignments() {
+		if (allParticipants == null) return;
+		java.util.Set<String> current = allParticipants.stream()
+			.filter(RealmComponent::isCharacter)
+			.map(rc -> rc.getGameObject().getName())
+			.collect(java.util.stream.Collectors.toSet());
+		charColorIndex.keySet().retainAll(current); // free dead chars' slots
+		java.util.Set<Integer> used = new java.util.HashSet<>(charColorIndex.values());
 		for (RealmComponent rc : allParticipants) {
-			if (rc.isCharacter()) {
-				if (rc.equals(root)) return BATTLE_CHAR_COLORS[colorIdx % BATTLE_CHAR_COLORS.length];
-				colorIdx++;
+			if (!rc.isCharacter()) continue;
+			String name = rc.getGameObject().getName();
+			if (!charColorIndex.containsKey(name)) {
+				int idx = 0;
+				while (used.contains(idx)) idx++;
+				charColorIndex.put(name, idx);
+				used.add(idx);
 			}
 		}
-		return null;
 	}
 	private void updateStateLights() {
 		for (int i=0;i<STATELIGHT_NAME.length;i++) {
