@@ -2223,15 +2223,13 @@ public class CombatFrame extends JFrame {
 			lockAssign.setSelected(false);
 			lockPosition.setSelected(false);
 			if (character != null) {
-				String val = charDisableNextSettings.getOrDefault(character.getCharacterName(), "");
-				if (!val.isEmpty()) {
-					java.util.Set<String> steps = new java.util.HashSet<>(java.util.Arrays.asList(val.split(",")));
-					lockLure.setSelected(steps.contains("lure"));
-					lockDeploy.setSelected(steps.contains("deploy"));
-					lockActions.setSelected(steps.contains("actions"));
-					lockAssign.setSelected(steps.contains("assign"));
-					lockPosition.setSelected(steps.contains("position"));
-				}
+				String val = charDisableNextSettings.getOrDefault(character.getCharacterName(), "lure");
+				java.util.Set<String> steps = new java.util.HashSet<>(java.util.Arrays.asList(val.split(",")));
+				lockLure.setSelected(steps.contains("lure"));
+				lockDeploy.setSelected(steps.contains("deploy"));
+				lockActions.setSelected(steps.contains("actions"));
+				lockAssign.setSelected(steps.contains("assign"));
+				lockPosition.setSelected(steps.contains("position"));
 			}
 			if (lockCharIconLabel != null) {
 				ImageIcon fullIcon = (activeParticipant != null) ? activeParticipant.getIcon() : null;
