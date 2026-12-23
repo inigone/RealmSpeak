@@ -328,6 +328,12 @@ public class CombatFrame extends JFrame {
 		public void mouseMoved(MouseEvent ev) {
 			if (activeCombatSheet!=null) {
 				activeCombatSheet.updateMouseHover(ev.getPoint(),ev.isShiftDown());
+				if (actionState == Constants.COMBAT_ACTIONS && interactiveFrame && !stepLockOverridden
+						&& activeCombatSheet instanceof CharacterCombatSheet
+						&& ((CharacterCombatSheet)activeCombatSheet).isSpellHovered()) {
+					stepLockOverridden = true;
+					updateControls();
+				}
 			}
 		}
 		public void mouseExited(MouseEvent ev) {
@@ -460,25 +466,19 @@ public class CombatFrame extends JFrame {
 				everyoneElse.add(rc);
 			}
 		}
-		// Sort chars by combat order, and add them first
-		Collections.sort(chars,new Comparator<RealmComponent>() {
-			public int compare(RealmComponent rc1,RealmComponent rc2) {
-				int ret = 0;
-				CharacterWrapper c1 = new CharacterWrapper(rc1.getGameObject());
-				CharacterWrapper c2 = new CharacterWrapper(rc2.getGameObject());
-				ret = c1.getCombatPlayOrder()-c2.getCombatPlayOrder();
-				if (ret==0) {
-					ret = c1.getGameObject().getName().compareTo(c2.getGameObject().getName());
-				}
-				return ret;
-			}
-		});
+		// Sort chars alphabetically — submission order reveals who acts next, so don't use it.
+		chars.sort(Comparator.comparing(rc -> rc.getGameObject().getName()));
 		// Unowned denizens (monsters defending, etc.) go first, just below the Summary row.
 		for (RealmComponent other : everyoneElse) {
 			if (other.getOwner() == null) allParticipants.add(other);
 		}
-		// Then each char followed immediately by their hirelings, in combat play order.
+		// Active char group (char + hirelings) first, then other chars in combat play order.
+		ArrayList<RealmComponent> orderedChars = new ArrayList<>();
+		if (activeParticipant != null && chars.contains(activeParticipant)) orderedChars.add(activeParticipant);
 		for (RealmComponent ch : chars) {
+			if (!ch.equals(activeParticipant)) orderedChars.add(ch);
+		}
+		for (RealmComponent ch : orderedChars) {
 			allParticipants.add(ch);
 			for (RealmComponent hire : everyoneElse) {
 				RealmComponent owner = hire.getOwner();
@@ -791,14 +791,16 @@ public class CombatFrame extends JFrame {
 									} else {
 										processedParticipants.add(clicked);
 									}
-									// Auto-unlock Next when all hirelings/controlled monsters are processed or engaged
-									// (the char itself is excluded — they must act for themselves)
-									boolean allDone = allParticipants.stream()
-										.filter(p -> !p.equals(activeParticipant) && p.getOwner() != null && p.getOwner().equals(activeParticipant))
-										.allMatch(p -> processedParticipants.contains(p) || isParticipantAlreadyEngaged(p));
-									if (allDone) {
-										stepLockOverridden = true;
-										updateControls();
+									// Auto-unlock Next when all hirelings/controlled monsters are processed or engaged.
+									// Skipped for COMBAT_ACTIONS — that step has its own triggers (button clicks, spell hover).
+									if (actionState != Constants.COMBAT_ACTIONS) {
+										boolean allDone = allParticipants.stream()
+											.filter(p -> !p.equals(activeParticipant) && p.getOwner() != null && p.getOwner().equals(activeParticipant))
+											.allMatch(p -> processedParticipants.contains(p) || isParticipantAlreadyEngaged(p));
+										if (allDone) {
+											stepLockOverridden = true;
+											updateControls();
+										}
 									}
 									participantTable.repaint();
 								}
@@ -1009,8 +1011,11 @@ public class CombatFrame extends JFrame {
 	private JButton getRunAwayButton() {
 		if (runAwayButton==null) {
 			runAwayButton = new JButton("Run Away");
+			runAwayButton.setBackground(Color.yellow);
+			runAwayButton.setOpaque(true);
 			runAwayButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
+					if (actionState == Constants.COMBAT_ACTIONS) { stepLockOverridden = true; updateControls(); }
 					runAway();
 				}
 			});
@@ -1020,8 +1025,11 @@ public class CombatFrame extends JFrame {
 	private JButton getAlertWeaponButton() {
 		if (alertWeaponButton==null) {
 			alertWeaponButton = new JButton("Alert Weapon/Chit");
+			alertWeaponButton.setBackground(Color.yellow);
+			alertWeaponButton.setOpaque(true);
 			alertWeaponButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
+					if (actionState == Constants.COMBAT_ACTIONS) { stepLockOverridden = true; updateControls(); }
 					alert();
 				}
 			});
@@ -1031,8 +1039,11 @@ public class CombatFrame extends JFrame {
 	private JButton getCastSpellButton() {
 		if (castSpellButton==null) {
 			castSpellButton = new JButton("Cast a Spell");
+			castSpellButton.setBackground(Color.yellow);
+			castSpellButton.setOpaque(true);
 			castSpellButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
+					if (actionState == Constants.COMBAT_ACTIONS) { stepLockOverridden = true; updateControls(); }
 					castSpell();
 				}
 			});
@@ -1209,6 +1220,8 @@ public class CombatFrame extends JFrame {
 	private JButton getUseColorChitButton() {
 		if (useColorChitButton==null) {
 			useColorChitButton = new JButton("Play Color Chit");
+			useColorChitButton.setBackground(new Color(200, 160, 220));
+			useColorChitButton.setOpaque(true);
 			useColorChitButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
 					MagicChit colorChit = RealmUtility.burnColorChit(CombatFrame.this,theGame,activeCharacter,hostPrefs.hasPref(Constants.OPT_COLOR_CHIT_TARGETING_NO_HIDDEN_TARGETS));
