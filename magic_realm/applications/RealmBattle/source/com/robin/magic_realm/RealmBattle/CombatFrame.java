@@ -73,7 +73,7 @@ public class CombatFrame extends JFrame {
 	private JWindow chitPopup;
 	private JLabel chitPopupLabel;
 	private final java.util.Set<RealmComponent> processedParticipants = new java.util.HashSet<>();
-	private boolean nextLockedByStepDisable = false;
+	private boolean stepLockOverridden = false; // true = user clicked "Enable Next"; reset on each step change
 	private Box controlPanel;
 	private JPanel lockNextPanel;
 	private JCheckBox lockLure;
@@ -792,14 +792,12 @@ public class CombatFrame extends JFrame {
 										processedParticipants.add(clicked);
 									}
 									// Auto-unlock Next when all of activeParticipant's sheets are processed
-									if (nextLockedByStepDisable) {
-										boolean allDone = allParticipants.stream()
-											.filter(p -> p.equals(activeParticipant) || (p.getOwner() != null && p.getOwner().equals(activeParticipant)))
-											.allMatch(processedParticipants::contains);
-										if (allDone) {
-											nextLockedByStepDisable = false;
-											updateControls();
-										}
+									boolean allDone = allParticipants.stream()
+										.filter(p -> p.equals(activeParticipant) || (p.getOwner() != null && p.getOwner().equals(activeParticipant)))
+										.allMatch(processedParticipants::contains);
+									if (allDone) {
+										stepLockOverridden = true;
+										updateControls();
 									}
 									participantTable.repaint();
 								}
@@ -1584,7 +1582,7 @@ public class CombatFrame extends JFrame {
 			if (lockAssign.isSelected())   selected.add("assign");
 			if (lockPosition.isSelected()) selected.add("position");
 			charDisableNextSettings.put(activeCharacter.getCharacterName(), String.join(",", selected));
-			nextLockedByStepDisable = isStepLockChecked();
+			stepLockOverridden = false; // un-override when user changes checkbox
 			updateControls();
 		};
 		for (JCheckBox cb : new JCheckBox[]{lockLure, lockDeploy, lockActions, lockAssign, lockPosition}) {
@@ -1613,7 +1611,7 @@ public class CombatFrame extends JFrame {
 		enableNextButton.setOpaque(true);
 		enableNextButton.setToolTipText(enableNextTip);
 		enableNextButton.addActionListener(ev -> {
-			nextLockedByStepDisable = false;
+			stepLockOverridden = true;
 			updateControls();
 		});
 
@@ -2244,7 +2242,7 @@ public class CombatFrame extends JFrame {
 		} finally {
 			loadingStepLockSettings = false;
 		}
-		nextLockedByStepDisable = isStepLockChecked();
+		stepLockOverridden = false; // reset override on each step/character change
 	}
 
 	private boolean isStepLockChecked() {
@@ -2271,6 +2269,8 @@ public class CombatFrame extends JFrame {
 			lockActions.setEnabled(interactiveFrame);
 			lockAssign.setEnabled(interactiveFrame);
 			lockPosition.setEnabled(interactiveFrame);
+			lockNextPanel.setVisible(interactiveFrame);
+			enableNextButton.setVisible(interactiveFrame);
 		}
 		textButton.setEnabled(true);
 		if (exportButton!=null) exportButton.setEnabled(isGameHost);
@@ -2414,14 +2414,12 @@ public class CombatFrame extends JFrame {
 				}
 			}
 		}
-		// Step-specific auto-unlock: clear the lock when the step has nothing left to do
-		if (nextLockedByStepDisable && interactiveFrame) {
-			if (actionState == Constants.COMBAT_LURE && (!areDenizensToLure() || isActiveSideDoneLuring())) {
-				nextLockedByStepDisable = false;
-			}
-		}
-		// Step-disable safety lock: override all prior enable decisions
-		if (nextLockedByStepDisable && interactiveFrame) {
+		// Step-disable safety lock: computed fresh every call — no stored mutable flag
+		// Locked when: checkbox for this step is on, user hasn't overridden, and step isn't auto-complete
+		boolean stepAutoComplete = currentBattleModel != null && actionState == Constants.COMBAT_LURE
+			&& (!areDenizensToLure() || isActiveSideDoneLuring());
+		boolean nextLocked = interactiveFrame && isStepLockChecked() && !stepLockOverridden && !stepAutoComplete;
+		if (nextLocked) {
 			nextButton.setEnabled(false);
 		}
 		nextButton.setFlashing(false);
@@ -2437,9 +2435,8 @@ public class CombatFrame extends JFrame {
 		}
 		// Enable Next reflects the FINAL Next state: active only while Next is locked, disabled whenever Next is enabled
 		if (enableNextButton != null) {
-			boolean locked = interactiveFrame && nextLockedByStepDisable;
-			enableNextButton.setEnabled(locked);
-			enableNextButton.setBackground(locked ? Color.orange : Color.white);
+			enableNextButton.setEnabled(nextLocked);
+			enableNextButton.setBackground(nextLocked ? Color.orange : Color.white);
 		}
 		if (interactiveFrame) makeDefault(nextButton);
 	}
