@@ -791,10 +791,11 @@ public class CombatFrame extends JFrame {
 									} else {
 										processedParticipants.add(clicked);
 									}
-									// Auto-unlock Next when all of activeParticipant's sheets are processed
+									// Auto-unlock Next when all hirelings/controlled monsters are processed or engaged
+									// (the char itself is excluded — they must act for themselves)
 									boolean allDone = allParticipants.stream()
-										.filter(p -> p.equals(activeParticipant) || (p.getOwner() != null && p.getOwner().equals(activeParticipant)))
-										.allMatch(processedParticipants::contains);
+										.filter(p -> !p.equals(activeParticipant) && p.getOwner() != null && p.getOwner().equals(activeParticipant))
+										.allMatch(p -> processedParticipants.contains(p) || isParticipantAlreadyEngaged(p));
 									if (allDone) {
 										stepLockOverridden = true;
 										updateControls();
@@ -2416,8 +2417,9 @@ public class CombatFrame extends JFrame {
 		}
 		// Step-disable safety lock: computed fresh every call — no stored mutable flag
 		// Locked when: checkbox for this step is on, user hasn't overridden, and step isn't auto-complete
-		boolean stepAutoComplete = currentBattleModel != null && actionState == Constants.COMBAT_LURE
-			&& (!areDenizensToLure() || isActiveSideDoneLuring());
+		boolean stepAutoComplete = currentBattleModel != null && (
+			(actionState == Constants.COMBAT_LURE   && (!areDenizensToLure() || isActiveSideDoneLuring())) ||
+			(actionState == Constants.COMBAT_DEPLOY && isActiveSideAllEngaged()));
 		boolean nextLocked = interactiveFrame && isStepLockChecked() && !stepLockOverridden && !stepAutoComplete;
 		if (nextLocked) {
 			nextButton.setEnabled(false);
@@ -2759,6 +2761,26 @@ public class CombatFrame extends JFrame {
 			if (!hasAttacker) return false;
 		}
 		return true;
+	}
+	/** True when a participant already has attackers on their sheet OR is attacking on another sheet. */
+	private boolean isParticipantAlreadyEngaged(RealmComponent p) {
+		return new CombatWrapper(p.getGameObject()).getAttackerCount() > 0 || p.hasTarget();
+	}
+	/**
+	 * True when all hirelings/controlled monsters of the active character are already engaged.
+	 * The character itself is excluded — they must always act for themselves.
+	 * Returns false when there are no hirelings (nothing to auto-complete against).
+	 */
+	private boolean isActiveSideAllEngaged() {
+		if (activeParticipant == null || allParticipants == null) return false;
+		boolean hasHirelings = false;
+		for (RealmComponent p : allParticipants) {
+			if (p.equals(activeParticipant)) continue; // char excluded
+			if (p.getOwner() == null || !p.getOwner().equals(activeParticipant)) continue;
+			hasHirelings = true;
+			if (!isParticipantAlreadyEngaged(p)) return false;
+		}
+		return hasHirelings;
 	}
 	public int selectedDenizenCount() {
 		return denizenPanel.getSelectedComponents().size();
