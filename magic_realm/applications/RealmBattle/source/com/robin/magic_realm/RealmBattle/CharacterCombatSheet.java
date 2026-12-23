@@ -1156,6 +1156,7 @@ public class CharacterCombatSheet extends CombatSheet {
 	}
 	private Point spellPoint = null;
 	private SpellCardComponent spellCard;
+	public boolean isSpellHovered() { return spellCard != null; }
 	
 	private Point tallyPoint = null;
 	private CombatTallyView tallyView = null;
