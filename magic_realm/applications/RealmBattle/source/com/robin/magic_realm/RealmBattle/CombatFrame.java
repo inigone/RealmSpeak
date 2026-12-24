@@ -799,25 +799,44 @@ public class CombatFrame extends JFrame {
 							if (!interactiveFrame) return;
 							int row = participantTable.rowAtPoint(e.getPoint());
 							if (row > 0 && allParticipants != null && row - 1 < allParticipants.size()) {
-								RealmComponent clicked = allParticipants.get(row - 1);
+								int idx = row - 1;
+								RealmComponent clicked = allParticipants.get(idx);
 								RealmComponent root = clicked.isCharacter() ? clicked : clicked.getOwner();
-								if (root != null && root.equals(activeParticipant)) {
+								if (actionState == Constants.COMBAT_POSITIONING) {
+									// Track any row showing "Position" regardless of ownership; set override when all done
+									boolean hasHotspot = participantHasHotspots != null && idx < participantHasHotspots.length && participantHasHotspots[idx];
+									System.err.println("[COMBAT-DBG] POSITIONING row click: idx=" + idx + " name=" + clicked.getGameObject().getName() + " hasHotspot=" + hasHotspot + " processed=" + processedParticipants.size());
+									if (hasHotspot) {
+										if (processedParticipants.contains(clicked)) {
+											processedParticipants.remove(clicked);
+										} else {
+											processedParticipants.add(clicked);
+										}
+										boolean complete = isPositioningStepComplete();
+										System.err.println("[COMBAT-DBG] POSITIONING after click: processed=" + processedParticipants.size() + " complete=" + complete + " overrideWas=" + stepLockOverridden);
+										if (complete) {
+											stepLockOverridden = true;
+										}
+										updateControls();
+										participantTable.repaint();
+									}
+								} else if (root != null && root.equals(activeParticipant)) {
 									if (processedParticipants.contains(clicked)) {
 										processedParticipants.remove(clicked);
 									} else {
 										processedParticipants.add(clicked);
 									}
 									// Auto-unlock Next when all hirelings/controlled monsters are processed or engaged.
-									// Skipped for COMBAT_ACTIONS — that step has its own triggers (button clicks, spell hover).
-									if (actionState != Constants.COMBAT_ACTIONS) {
+									// Skipped for steps with their own completion checks (Actions, Assign).
+									if (actionState != Constants.COMBAT_ACTIONS && actionState != Constants.COMBAT_ASSIGN) {
 										boolean allDone = allParticipants.stream()
 											.filter(p -> !p.equals(activeParticipant) && p.getOwner() != null && p.getOwner().equals(activeParticipant))
 											.allMatch(p -> processedParticipants.contains(p) || isParticipantAlreadyEngaged(p));
 										if (allDone) {
 											stepLockOverridden = true;
-											updateControls();
 										}
 									}
+									updateControls();
 									participantTable.repaint();
 								}
 							}
@@ -1091,6 +1110,9 @@ public class CombatFrame extends JFrame {
 	private JButton getActivateInactivateButton() {
 		if (activateInactivateButton==null) {
 			activateInactivateButton = new JButton("Activate/Inactivate");
+			activateInactivateButton.setBackground(Color.black);
+			activateInactivateButton.setForeground(Color.white);
+			activateInactivateButton.setOpaque(true);
 			activateInactivateButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
 					activateInactivate();
@@ -2448,7 +2470,8 @@ public class CombatFrame extends JFrame {
 		// Locked when: checkbox for this step is on, user hasn't overridden, and step isn't auto-complete
 		boolean stepAutoComplete = currentBattleModel != null && (
 			(actionState == Constants.COMBAT_LURE   && (!areDenizensToLure() || isActiveSideDoneLuring())) ||
-			(actionState == Constants.COMBAT_DEPLOY && isActiveSideAllEngaged()));
+			(actionState == Constants.COMBAT_DEPLOY && isActiveSideAllEngaged()) ||
+			(actionState == Constants.COMBAT_ASSIGN && isAssignStepComplete()));
 		boolean nextLocked = interactiveFrame && isStepLockChecked() && !stepLockOverridden && !stepAutoComplete;
 		if (nextLocked) {
 			nextButton.setEnabled(false);
@@ -2466,7 +2489,7 @@ public class CombatFrame extends JFrame {
 		}
 		// Enable Next reflects the FINAL Next state: active only while Next is locked, disabled whenever Next is enabled
 		if (enableNextButton != null) {
-			enableNextButton.setEnabled(nextLocked);
+			enableNextButton.setEnabled(true);
 			enableNextButton.setBackground(nextLocked ? Color.orange : Color.white);
 		}
 		if (interactiveFrame) makeDefault(nextButton);
@@ -2800,6 +2823,24 @@ public class CombatFrame extends JFrame {
 	 * The character itself is excluded — they must always act for themselves.
 	 * Returns false when there are no hirelings (nothing to auto-complete against).
 	 */
+	private boolean isPositioningStepComplete() {
+		if (allParticipants == null || participantHasHotspots == null) return false;
+		for (int i = 0; i < allParticipants.size(); i++) {
+			if (participantHasHotspots[i] && !processedParticipants.contains(allParticipants.get(i))) {
+				System.err.println("[COMBAT-DBG] isPositioningStepComplete: MISSING idx=" + i + " name=" + allParticipants.get(i).getGameObject().getName());
+				return false;
+			}
+		}
+		return true;
+	}
+	private boolean isAssignStepComplete() {
+		if (activeParticipant == null) return false;
+		if (activeParticipant.hasTarget()) return true;
+		if (activeCharacter == null) return false;
+		CombatWrapper combat = new CombatWrapper(activeCharacter.getGameObject());
+		GameObject spellGo = combat.getCastSpell();
+		return spellGo != null && new SpellWrapper(spellGo).getTargetCount() > 0;
+	}
 	private boolean isActiveSideAllEngaged() {
 		if (activeParticipant == null || allParticipants == null) return false;
 		boolean hasHirelings = false;
@@ -3101,6 +3142,7 @@ public class CombatFrame extends JFrame {
 			changes = true;
 			updateSelection();
 			updateDenizenPanel();
+			updateControls();
 		}
 	}
 	protected void cancelCastSpell() {
