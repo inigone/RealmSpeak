@@ -74,19 +74,20 @@ public class CombatFrame extends JFrame {
 	private JWindow chitPopup;
 	private JLabel chitPopupLabel;
 	private final java.util.Set<RealmComponent> processedParticipants = new java.util.HashSet<>();
-	private boolean stepLockOverridden = false; // true = user clicked "Enable Next"; reset on each step change
+	private boolean stepDisarmCleared = false; // true = player cleared the step disarm; reset on step/char change or checkbox change
+	private final java.util.Map<String,Boolean> alwaysDisarmNext = new java.util.HashMap<>(); // checkbox states keyed by step name
 	private Box controlPanel;
-	private JPanel lockNextPanel;
-	private JCheckBox lockLure;
-	private JCheckBox lockDeploy;
-	private JCheckBox lockActions;
-	private JCheckBox lockAssign;
-	private JCheckBox lockPosition;
-	private JButton enableNextButton;
-	private JLabel lockCharIconLabel;
-	private static final int LOCK_MAX_W = 70;
-	private static final java.util.Map<String,String> charDisableNextSettings = new java.util.HashMap<>();
-	private boolean loadingStepLockSettings = false;
+	private JPanel nextBtnDisarmPanel;
+	private JCheckBox disarmLure;
+	private JCheckBox disarmDeploy;
+	private JCheckBox disarmActions;
+	private JCheckBox disarmAssign;
+	private JCheckBox disarmPosition;
+	private JButton armNextBtnButton;
+	private JLabel disarmCharIconLabel;
+	private static final int DISARM_PANEL_W = 70;
+	private static final java.util.Map<String,String> charDisarmNextSettings = new java.util.HashMap<>();
+	private boolean loadingNextBtnDisarmSettings = false;
 
 	private JToolBar gameControlsToolbar;
 	private JPanel gameControlsDock;
@@ -329,10 +330,10 @@ public class CombatFrame extends JFrame {
 		public void mouseMoved(MouseEvent ev) {
 			if (activeCombatSheet!=null) {
 				activeCombatSheet.updateMouseHover(ev.getPoint(),ev.isShiftDown());
-				if (actionState == Constants.COMBAT_ACTIONS && interactiveFrame && !stepLockOverridden
+				if (actionState == Constants.COMBAT_ACTIONS && interactiveFrame && !stepDisarmCleared
 						&& activeCombatSheet instanceof CharacterCombatSheet
 						&& ((CharacterCombatSheet)activeCombatSheet).isSpellHovered()) {
-					stepLockOverridden = true;
+					stepDisarmCleared = true;
 					updateControls();
 				}
 			}
@@ -598,7 +599,7 @@ public class CombatFrame extends JFrame {
 		ambushRoll = null;
 		ambusher = null;
 		// Shown for both interactive players and observers - Details works the same for both;
-		// Reset/End/Next are disabled for observers via updateControls() (interactiveFrame guards).
+		// Reset/End/Next are disarmd for observers via updateControls() (interactiveFrame guards).
 		gameControlsDock.setVisible(true);
 		keepFloatingToolbarOnTop();
 		reset();
@@ -656,7 +657,7 @@ public class CombatFrame extends JFrame {
 				ArrayList<CharacterWrapper> characterList = lists.getList(firstState);
 				activeCharacter = characterList.iterator().next();
 				activeParticipant = RealmComponent.getRealmComponent(activeCharacter.getGameObject());
-				loadStepLockSettings(activeCharacter);
+				loadNextBtnDisarmSettings(activeCharacter);
 				activeCharacterIsHere = currentBattleModel.getBattleGroup(activeParticipant).getCharacterInBattle()!=null;
 				activeCharacterIsTransmorphed = activeCharacter.getTransmorph()!=null;
 				
@@ -813,10 +814,8 @@ public class CombatFrame extends JFrame {
 											processedParticipants.add(clicked);
 										}
 										boolean complete = isPositioningStepComplete();
-										System.err.println("[COMBAT-DBG] POSITIONING after click: processed=" + processedParticipants.size() + " complete=" + complete + " overrideWas=" + stepLockOverridden);
-										if (complete) {
-											stepLockOverridden = true;
-										}
+										System.err.println("[COMBAT-DBG] POSITIONING after click: processed=" + processedParticipants.size() + " complete=" + complete + " actedWas=" + stepDisarmCleared);
+										stepDisarmCleared = complete; // bidirectional: un-clicking re-disarms
 										updateControls();
 										participantTable.repaint();
 									}
@@ -833,7 +832,7 @@ public class CombatFrame extends JFrame {
 											.filter(p -> !p.equals(activeParticipant) && p.getOwner() != null && p.getOwner().equals(activeParticipant))
 											.allMatch(p -> processedParticipants.contains(p) || isParticipantAlreadyEngaged(p));
 										if (allDone) {
-											stepLockOverridden = true;
+											stepDisarmCleared = true;
 										}
 									}
 									updateControls();
@@ -1050,7 +1049,7 @@ public class CombatFrame extends JFrame {
 			runAwayButton.setOpaque(true);
 			runAwayButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
-					if (actionState == Constants.COMBAT_ACTIONS) { stepLockOverridden = true; updateControls(); }
+					if (actionState == Constants.COMBAT_ACTIONS) { stepDisarmCleared = true; updateControls(); }
 					runAway();
 				}
 			});
@@ -1064,7 +1063,7 @@ public class CombatFrame extends JFrame {
 			alertWeaponButton.setOpaque(true);
 			alertWeaponButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
-					if (actionState == Constants.COMBAT_ACTIONS) { stepLockOverridden = true; updateControls(); }
+					if (actionState == Constants.COMBAT_ACTIONS) { stepDisarmCleared = true; updateControls(); }
 					alert();
 				}
 			});
@@ -1078,7 +1077,7 @@ public class CombatFrame extends JFrame {
 			castSpellButton.setOpaque(true);
 			castSpellButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent ev) {
-					if (actionState == Constants.COMBAT_ACTIONS) { stepLockOverridden = true; updateControls(); }
+					if (actionState == Constants.COMBAT_ACTIONS) { stepDisarmCleared = true; updateControls(); }
 					castSpell();
 				}
 			});
@@ -1591,80 +1590,97 @@ public class CombatFrame extends JFrame {
 	private void initComponents() {
 		getContentPane().setLayout(new BorderLayout());
 
-		// "Disable Next" checkboxes — built once; lives just below sequence lights in stateLightPanel
+		// "Disarm Next" checkboxes — built once; lives just below sequence lights in stateLightPanel
 		Font smallFont = new Font(Font.SANS_SERIF, Font.PLAIN, 8);
-		Color lockYellow = new Color(0xFFFF99);
-		lockLure     = new JCheckBox("Luring");   lockLure.setFont(smallFont);     lockLure.setBackground(lockYellow);   lockLure.setOpaque(true);
-		lockDeploy   = new JCheckBox("Deploy");   lockDeploy.setFont(smallFont);   lockDeploy.setBackground(lockYellow); lockDeploy.setOpaque(true);
-		lockActions  = new JCheckBox("Actions");  lockActions.setFont(smallFont);  lockActions.setBackground(lockYellow); lockActions.setOpaque(true);
-		lockAssign   = new JCheckBox("Assign");   lockAssign.setFont(smallFont);   lockAssign.setBackground(lockYellow); lockAssign.setOpaque(true);
-		lockPosition = new JCheckBox("Position"); lockPosition.setFont(smallFont); lockPosition.setBackground(lockYellow); lockPosition.setOpaque(true);
-		JLabel lockHeader = new JLabel("<html><div style='text-align:center'>Always<br>Disable<br>For:</div></html>", SwingConstants.CENTER);
-		lockHeader.setFont(smallFont);
-		String enableNextTip = "<html>When this is enabled, the Next button is disabled as a safety.<br>"
-			+ "To enable the Next button, either visit all the active elements<br>"
-			+ "you control to show you have considered them, or you can just click this button.</html>";
-		String lockAreaTip = "<html>Select the Combat Sequence Steps you always wish to<br>"
-			+ "disable the Next button for at step start.</html>";
+		Color disarmYellow = new Color(0xFFFF99);
+		disarmLure     = new JCheckBox("Luring");   disarmLure.setFont(smallFont);     disarmLure.setBackground(disarmYellow);   disarmLure.setOpaque(true);
+		disarmDeploy   = new JCheckBox("Deploy");   disarmDeploy.setFont(smallFont);   disarmDeploy.setBackground(disarmYellow); disarmDeploy.setOpaque(true);
+		disarmActions  = new JCheckBox("Actions");  disarmActions.setFont(smallFont);  disarmActions.setBackground(disarmYellow); disarmActions.setOpaque(true);
+		disarmAssign   = new JCheckBox("Assign");   disarmAssign.setFont(smallFont);   disarmAssign.setBackground(disarmYellow); disarmAssign.setOpaque(true);
+		disarmPosition = new JCheckBox("Position"); disarmPosition.setFont(smallFont); disarmPosition.setBackground(disarmYellow); disarmPosition.setOpaque(true);
+		JLabel disarmHeader = new JLabel("<html><div style='text-align:center'>Always*<br>Disarm<br>[Next]<br>For:</div></html>", SwingConstants.CENTER);
+		disarmHeader.setFont(smallFont);
+		String enableNextTip = "<html>When this is highlighted, [Next] has been disarmed as a safety.<br>"
+			+ "To arm the Next button, either visit the core elements of the battle step<br>"
+			+ "to show you have considered them, or click this button.<br><br>"
+			+ "* The Next button is not disarmed when character and hirelings are hidden.</html>";
+		String disarmAreaTip = "<html>Select the Combat Sequence Steps you generally wish to<br>"
+			+ "disarm the Next button for at the start of that step.</html>";
 
 		// Icon label: shows the active character's chit at the top of the yellow area.
 		// Fixed 60px height; icon is scaled to fit when activeParticipant changes.
-		lockCharIconLabel = new JLabel();
-		lockCharIconLabel.setBackground(lockYellow);
-		lockCharIconLabel.setOpaque(true);
-		lockCharIconLabel.setHorizontalAlignment(SwingConstants.CENTER);
-		lockCharIconLabel.setToolTipText(lockAreaTip);
-		Dimension iconRowDim = new Dimension(LOCK_MAX_W - 2, 32);
-		lockCharIconLabel.setPreferredSize(iconRowDim);
-		lockCharIconLabel.setMaximumSize(iconRowDim);
-		lockCharIconLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+		disarmCharIconLabel = new JLabel();
+		disarmCharIconLabel.setBackground(disarmYellow);
+		disarmCharIconLabel.setOpaque(true);
+		disarmCharIconLabel.setHorizontalAlignment(SwingConstants.CENTER);
+		disarmCharIconLabel.setToolTipText(disarmAreaTip);
+		Dimension iconRowDim = new Dimension(DISARM_PANEL_W - 2, 32);
+		disarmCharIconLabel.setPreferredSize(iconRowDim);
+		disarmCharIconLabel.setMaximumSize(iconRowDim);
+		disarmCharIconLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-		// Inner pane: GridLayout keeps every checkbox at full panel width
+		// Inner pane: GridLayout keeps every checkbox at full panel width (header is separate above)
 		JPanel innerCheckboxPanel = new JPanel(new GridLayout(0, 1));
-		innerCheckboxPanel.setBackground(lockYellow);
+		innerCheckboxPanel.setBackground(disarmYellow);
 		innerCheckboxPanel.setOpaque(true);
-		lockHeader.setToolTipText(lockAreaTip);
-		innerCheckboxPanel.add(lockHeader);
-		ItemListener stepLockListener = e -> {
-			if (loadingStepLockSettings || activeCharacter == null) return;
+		disarmHeader.setToolTipText(disarmAreaTip);
+		ItemListener nextBtnDisarmListener = e -> {
+			if (loadingNextBtnDisarmSettings || activeCharacter == null) return;
 			java.util.List<String> selected = new java.util.ArrayList<>();
-			if (lockLure.isSelected())     selected.add("lure");
-			if (lockDeploy.isSelected())   selected.add("deploy");
-			if (lockActions.isSelected())  selected.add("actions");
-			if (lockAssign.isSelected())   selected.add("assign");
-			if (lockPosition.isSelected()) selected.add("position");
-			charDisableNextSettings.put(activeCharacter.getCharacterName(), String.join(",", selected));
-			stepLockOverridden = false; // un-override when user changes checkbox
+			if (disarmLure.isSelected())     selected.add("lure");
+			if (disarmDeploy.isSelected())   selected.add("deploy");
+			if (disarmActions.isSelected())  selected.add("actions");
+			if (disarmAssign.isSelected())   selected.add("assign");
+			if (disarmPosition.isSelected()) selected.add("position");
+			charDisarmNextSettings.put(activeCharacter.getCharacterName(), String.join(",", selected));
+			syncAlwaysDisarmNext();
+			stepDisarmCleared = false;
 			updateControls();
 		};
-		for (JCheckBox cb : new JCheckBox[]{lockLure, lockDeploy, lockActions, lockAssign, lockPosition}) {
-			cb.setToolTipText(lockAreaTip);
-			cb.addItemListener(stepLockListener);
+		for (JCheckBox cb : new JCheckBox[]{disarmLure, disarmDeploy, disarmActions, disarmAssign, disarmPosition}) {
+			cb.setToolTipText(disarmAreaTip);
+			cb.addItemListener(nextBtnDisarmListener);
 			innerCheckboxPanel.add(cb);
 		}
 		int innerH = innerCheckboxPanel.getPreferredSize().height;
-		Dimension innerDim = new Dimension(LOCK_MAX_W - 2, innerH);
+		Dimension innerDim = new Dimension(DISARM_PANEL_W - 2, innerH);
 		innerCheckboxPanel.setPreferredSize(innerDim);
 		innerCheckboxPanel.setMaximumSize(innerDim);
 		innerCheckboxPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-		lockNextPanel = new JPanel();
-		lockNextPanel.setLayout(new BoxLayout(lockNextPanel, BoxLayout.Y_AXIS));
-		lockNextPanel.setBackground(lockYellow);
-		lockNextPanel.setOpaque(true);
-		lockNextPanel.setBorder(BorderFactory.createLineBorder(Color.GRAY));
-		lockNextPanel.setToolTipText(lockAreaTip);
-		lockNextPanel.add(lockCharIconLabel);
-		lockNextPanel.add(innerCheckboxPanel);
+		nextBtnDisarmPanel = new JPanel();
+		nextBtnDisarmPanel.setLayout(new BoxLayout(nextBtnDisarmPanel, BoxLayout.Y_AXIS));
+		nextBtnDisarmPanel.setBackground(disarmYellow);
+		nextBtnDisarmPanel.setOpaque(true);
+		nextBtnDisarmPanel.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+		nextBtnDisarmPanel.setToolTipText(disarmAreaTip);
+		int headerH = disarmHeader.getPreferredSize().height;
+		Dimension headerDim = new Dimension(DISARM_PANEL_W - 2, headerH);
+		disarmHeader.setPreferredSize(headerDim);
+		disarmHeader.setMaximumSize(headerDim);
+		disarmHeader.setAlignmentX(Component.LEFT_ALIGNMENT);
+		nextBtnDisarmPanel.add(disarmCharIconLabel);
+		nextBtnDisarmPanel.add(disarmHeader);
+		nextBtnDisarmPanel.add(innerCheckboxPanel);
 
-		enableNextButton = new JButton("<html><center>Enable<br>Next</center></html>");
-		enableNextButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
-		enableNextButton.setBackground(Color.WHITE);
-		enableNextButton.setOpaque(true);
-		enableNextButton.setToolTipText(enableNextTip);
-		enableNextButton.addActionListener(ev -> {
-			stepLockOverridden = true;
+		armNextBtnButton = new JButton("<html><center>Arm<br>[Next]</center></html>");
+		armNextBtnButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+		armNextBtnButton.setBackground(Color.WHITE);
+		armNextBtnButton.setOpaque(true);
+		armNextBtnButton.setToolTipText(enableNextTip);
+		armNextBtnButton.addActionListener(ev -> {
+			stepDisarmCleared = true;
 			updateControls();
+		});
+		armNextBtnButton.addMouseListener(new MouseAdapter() {
+			private int savedDelay;
+			@Override public void mouseEntered(MouseEvent e) {
+				savedDelay = ToolTipManager.sharedInstance().getDismissDelay();
+				ToolTipManager.sharedInstance().setDismissDelay(15000);
+			}
+			@Override public void mouseExited(MouseEvent e) {
+				ToolTipManager.sharedInstance().setDismissDelay(savedDelay);
+			}
 		});
 
 		// State Lights
@@ -1675,34 +1691,33 @@ public class CombatFrame extends JFrame {
 			lightsBox.add(stateLight[i]);
 		}
 
-		// Every child gets explicit preferred+max pinned to LOCK_MAX_W wide.
+		// Every child gets explicit preferred+max pinned to DISARM_PANEL_W wide.
 		// BoxLayout Y uses max-width when stretching — consistent LEFT_ALIGNMENT prevents drift.
 		int lightsH = lightsBox.getPreferredSize().height;
-		lightsBox.setPreferredSize(new Dimension(LOCK_MAX_W, lightsH));
-		lightsBox.setMaximumSize(new Dimension(LOCK_MAX_W, lightsH));
+		lightsBox.setPreferredSize(new Dimension(DISARM_PANEL_W, lightsH));
+		lightsBox.setMaximumSize(new Dimension(DISARM_PANEL_W, lightsH));
 		lightsBox.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-		Dimension btnDim = new Dimension(LOCK_MAX_W, 40);
-		enableNextButton.setPreferredSize(btnDim);
-		enableNextButton.setMaximumSize(btnDim);
-		enableNextButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+		Dimension btnDim = new Dimension(DISARM_PANEL_W, 40);
+		armNextBtnButton.setPreferredSize(btnDim);
+		armNextBtnButton.setMaximumSize(btnDim);
+		armNextBtnButton.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-		int lockH = lockNextPanel.getPreferredSize().height;
-		Dimension lockDim = new Dimension(LOCK_MAX_W, lockH);
-		lockNextPanel.setPreferredSize(lockDim);
-		lockNextPanel.setMaximumSize(lockDim);
-		lockNextPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+		int disarmPanelH = nextBtnDisarmPanel.getPreferredSize().height;
+		Dimension disarmPanelDim = new Dimension(DISARM_PANEL_W, disarmPanelH);
+		nextBtnDisarmPanel.setPreferredSize(disarmPanelDim);
+		nextBtnDisarmPanel.setMaximumSize(disarmPanelDim);
+		nextBtnDisarmPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
 		JPanel stateLightPanel = new JPanel() {
-			@Override public Dimension getPreferredSize() { return new Dimension(LOCK_MAX_W, super.getPreferredSize().height); }
-			@Override public Dimension getMaximumSize()   { return new Dimension(LOCK_MAX_W, super.getMaximumSize().height); }
+			@Override public Dimension getPreferredSize() { return new Dimension(DISARM_PANEL_W, super.getPreferredSize().height); }
+			@Override public Dimension getMaximumSize()   { return new Dimension(DISARM_PANEL_W, super.getMaximumSize().height); }
 		};
 		stateLightPanel.setLayout(new BoxLayout(stateLightPanel, BoxLayout.Y_AXIS));
 		stateLightPanel.add(lightsBox);
 		stateLightPanel.add(Box.createVerticalStrut(5));
-		stateLightPanel.add(enableNextButton);
-		stateLightPanel.add(Box.createVerticalStrut(5));
-		stateLightPanel.add(lockNextPanel);
+		stateLightPanel.add(armNextBtnButton);
+		stateLightPanel.add(nextBtnDisarmPanel);
 		stateLightPanel.add(Box.createVerticalGlue());
 
 		JPanel superPanel = new JPanel(new BorderLayout());
@@ -2122,7 +2137,7 @@ public class CombatFrame extends JFrame {
 			if (actionState==Constants.COMBAT_ASSIGN || actionState==Constants.COMBAT_DEPLOY) {
 				handleWatchfulNatives();
 			}
-			// Disable rather than hide - hiding collapses this row in controlPanel's layout, which
+			// Disarm rather than hide - hiding collapses this row in controlPanel's layout, which
 			// visibly shifts the rest of the panel up and then back down once the next updateFrame()
 			// re-shows it after the submit round-trip completes. Disabling blocks re-clicks during
 			// that window without the layout jump; updateControls() recalculates real enabled state
@@ -2263,50 +2278,81 @@ public class CombatFrame extends JFrame {
 		}
 		return false;
 	}
-	private void loadStepLockSettings(CharacterWrapper character) {
-		if (lockLure == null) return;
-		loadingStepLockSettings = true;
+	private void loadNextBtnDisarmSettings(CharacterWrapper character) {
+		if (disarmLure == null) return;
+		loadingNextBtnDisarmSettings = true;
 		try {
-			lockLure.setSelected(false);
-			lockDeploy.setSelected(false);
-			lockActions.setSelected(false);
-			lockAssign.setSelected(false);
-			lockPosition.setSelected(false);
+			disarmLure.setSelected(false);
+			disarmDeploy.setSelected(false);
+			disarmActions.setSelected(false);
+			disarmAssign.setSelected(false);
+			disarmPosition.setSelected(false);
 			if (character != null) {
-				String val = charDisableNextSettings.getOrDefault(character.getCharacterName(), "lure");
+				String val = charDisarmNextSettings.getOrDefault(character.getCharacterName(), "lure");
 				java.util.Set<String> steps = new java.util.HashSet<>(java.util.Arrays.asList(val.split(",")));
-				lockLure.setSelected(steps.contains("lure"));
-				lockDeploy.setSelected(steps.contains("deploy"));
-				lockActions.setSelected(steps.contains("actions"));
-				lockAssign.setSelected(steps.contains("assign"));
-				lockPosition.setSelected(steps.contains("position"));
+				disarmLure.setSelected(steps.contains("lure"));
+				disarmDeploy.setSelected(steps.contains("deploy"));
+				disarmActions.setSelected(steps.contains("actions"));
+				disarmAssign.setSelected(steps.contains("assign"));
+				disarmPosition.setSelected(steps.contains("position"));
 			}
-			if (lockCharIconLabel != null) {
+			if (disarmCharIconLabel != null) {
 				ImageIcon fullIcon = (activeParticipant != null) ? activeParticipant.getIcon() : null;
 				if (fullIcon != null) {
 					int sz = 28;
 					Image scaled = fullIcon.getImage().getScaledInstance(sz, sz, java.awt.Image.SCALE_SMOOTH);
-					lockCharIconLabel.setIcon(new ImageIcon(scaled));
+					disarmCharIconLabel.setIcon(new ImageIcon(scaled));
 				} else {
-					lockCharIconLabel.setIcon(null);
+					disarmCharIconLabel.setIcon(null);
 				}
 			}
 		} finally {
-			loadingStepLockSettings = false;
+			loadingNextBtnDisarmSettings = false;
 		}
-		stepLockOverridden = false; // reset override on each step/character change
+		syncAlwaysDisarmNext();
+		stepDisarmCleared = false;
 	}
 
-	private boolean isStepLockChecked() {
-		if (lockLure == null) return false;
+	private void syncAlwaysDisarmNext() {
+		alwaysDisarmNext.put("lure",     disarmLure     != null && disarmLure.isSelected());
+		alwaysDisarmNext.put("deploy",   disarmDeploy   != null && disarmDeploy.isSelected());
+		alwaysDisarmNext.put("actions",  disarmActions  != null && disarmActions.isSelected());
+		alwaysDisarmNext.put("assign",   disarmAssign   != null && disarmAssign.isSelected());
+		alwaysDisarmNext.put("position", disarmPosition != null && disarmPosition.isSelected());
+	}
+
+	private String currentStepKey() {
 		switch (actionState) {
-			case Constants.COMBAT_LURE:        return lockLure.isSelected();
-			case Constants.COMBAT_DEPLOY:      return lockDeploy.isSelected();
-			case Constants.COMBAT_ACTIONS:     return lockActions.isSelected();
-			case Constants.COMBAT_ASSIGN:      return lockAssign.isSelected();
-			case Constants.COMBAT_POSITIONING: return lockPosition.isSelected();
-			default: return false;
+			case Constants.COMBAT_LURE:        return "lure";
+			case Constants.COMBAT_DEPLOY:      return "deploy";
+			case Constants.COMBAT_ACTIONS:     return "actions";
+			case Constants.COMBAT_ASSIGN:      return "assign";
+			case Constants.COMBAT_POSITIONING: return "position";
+			default: return null;
 		}
+	}
+
+	private boolean isActiveSideAllHidden() {
+		if (activeParticipant == null) return false;
+		if (!activeParticipant.isHidden()) return false;
+		for (RealmComponent rc : allParticipants) {
+			if (rc.equals(activeParticipant)) continue;
+			if (rc.getOwner() != null && rc.getOwner().equals(activeParticipant) && !rc.isHidden()) return false;
+		}
+		return true;
+	}
+
+	private boolean armNextButton() {
+		if (!interactiveFrame || currentBattleModel == null) return true;
+		if (isActiveSideAllHidden()) return true;
+		String step = currentStepKey();
+		if (step == null || !alwaysDisarmNext.getOrDefault(step, false)) return true;
+		// State-based auto-arm: step is objectively complete, no player gesture needed
+		if (actionState == Constants.COMBAT_LURE   && (!areDenizensToLure() || isActiveSideDoneLuring())) return true;
+		if (actionState == Constants.COMBAT_DEPLOY && isActiveSideAllEngaged()) return true;
+		if (actionState == Constants.COMBAT_ASSIGN && isAssignStepComplete()) return true;
+		// Player-action-based arm: player must have acted this step
+		return stepDisarmCleared;
 	}
 
 	protected void updateControls() {
@@ -2315,14 +2361,14 @@ public class CombatFrame extends JFrame {
 			roundLabel.setForeground(interactiveFrame ? Color.white : Color.blue);
 			roundLabel.setBackground(interactiveFrame ? Color.red   : Color.yellow);
 		}
-		if (lockLure != null) {
-			lockLure.setEnabled(interactiveFrame);
-			lockDeploy.setEnabled(interactiveFrame);
-			lockActions.setEnabled(interactiveFrame);
-			lockAssign.setEnabled(interactiveFrame);
-			lockPosition.setEnabled(interactiveFrame);
-			lockNextPanel.setVisible(interactiveFrame);
-			enableNextButton.setVisible(interactiveFrame);
+		if (disarmLure != null) {
+			disarmLure.setEnabled(interactiveFrame);
+			disarmDeploy.setEnabled(interactiveFrame);
+			disarmActions.setEnabled(interactiveFrame);
+			disarmAssign.setEnabled(interactiveFrame);
+			disarmPosition.setEnabled(interactiveFrame);
+			nextBtnDisarmPanel.setVisible(interactiveFrame);
+			armNextBtnButton.setVisible(interactiveFrame);
 		}
 		textButton.setEnabled(true);
 		if (exportButton!=null) exportButton.setEnabled(isGameHost);
@@ -2378,7 +2424,7 @@ public class CombatFrame extends JFrame {
 						&& selectedParticipant.isCharacter()
 						&& activeCharacterIsHere										// can only charge if the character is actually there!
 						&& !activeHasRedSideUpMonster()									// can't charge with a red-side-up monster on your sheet!
-						&& !combat.getHasCharged() && !changes);						// need to disable if already charged
+						&& !combat.getHasCharged() && !changes);						// need to disarm if already charged
 			}
 			if (runAwayButton!=null) {
 				// make sure the character is here AND there are NO red-side-up monsters!
@@ -2466,14 +2512,10 @@ public class CombatFrame extends JFrame {
 				}
 			}
 		}
-		// Step-disable safety lock: computed fresh every call — no stored mutable flag
-		// Locked when: checkbox for this step is on, user hasn't overridden, and step isn't auto-complete
-		boolean stepAutoComplete = currentBattleModel != null && (
-			(actionState == Constants.COMBAT_LURE   && (!areDenizensToLure() || isActiveSideDoneLuring())) ||
-			(actionState == Constants.COMBAT_DEPLOY && isActiveSideAllEngaged()) ||
-			(actionState == Constants.COMBAT_ASSIGN && isAssignStepComplete()));
-		boolean nextLocked = interactiveFrame && isStepLockChecked() && !stepLockOverridden && !stepAutoComplete;
-		if (nextLocked) {
+		// Step-disarm safety lock: computed fresh every call — no stored mutable flag
+		// Disarm Next if armNextButton() says so (alwaysDisarmNext checkbox on and player hasn't acted)
+		boolean nextArmed = armNextButton();
+		if (!nextArmed) {
 			nextButton.setEnabled(false);
 		}
 		nextButton.setFlashing(false);
@@ -2484,13 +2526,15 @@ public class CombatFrame extends JFrame {
 		else if (endButton.isEnabled()) {
 			endButton.setFlashing(interactiveFrame);
 		}
-		if (!endButton.isEnabled()) {
+		// Lock Next button is mutually exclusive with alwaysDisarmNext checkboxes
+		boolean anyDisarmChecked = alwaysDisarmNext.values().stream().anyMatch(v -> v);
+		if (!endButton.isEnabled() || anyDisarmChecked) {
 			lockNextButton.setVisible(false);
 		}
-		// Enable Next reflects the FINAL Next state: active only while Next is locked, disabled whenever Next is enabled
-		if (enableNextButton != null) {
-			enableNextButton.setEnabled(true);
-			enableNextButton.setBackground(nextLocked ? Color.orange : Color.white);
+		// Enable Next button: always clickable as a safety valve; orange when Next is disarmed
+		if (armNextBtnButton != null) {
+			armNextBtnButton.setEnabled(true);
+			armNextBtnButton.setBackground(!nextArmed ? Color.orange : Color.white);
 		}
 		if (interactiveFrame) makeDefault(nextButton);
 	}
